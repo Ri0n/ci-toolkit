@@ -55,7 +55,8 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.image }}
         run: |
-          mkdir -p "$GRADLE_CACHE_DIR"
+          mkdir -p "$GRADLE_CACHE_DIR/init.d"
+          cp tests/android/maven-central.init.gradle "$GRADLE_CACHE_DIR/init.d/ci-toolkit-maven-central.gradle"
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e ANDROID_SOURCE_DIR=/src/tests/android -e GRADLE_USER_HOME=/gradle \
             -v "$GRADLE_CACHE_DIR:/gradle" -v "$PWD:/src" -w /src "$IMAGE" bash -euo pipefail -c '
