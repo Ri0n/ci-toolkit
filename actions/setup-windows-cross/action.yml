@@ -1,0 +1,43 @@
+name: Set up Qt Windows cross-compilation image
+description: Build or restore the MinGW-w64 x86_64 Qt image on an x86_64 Linux runner
+inputs:
+  qt-version:
+    description: Exact target and host Qt version
+    default: '6.12.1'
+  qt-source-sha256:
+    description: SHA-256 of the corresponding Qt source tarball
+    default: cedb7a6dd4aec5d1c9d03df46028a523c9a274869528a6f3041667f47d14966f
+  qt-submodules:
+    description: Comma-separated Qt source modules
+    default: qtbase,qtdeclarative,qtshadertools,qtsvg,qtwebsockets,qtmultimedia,qttools,qt5compat,qtimageformats
+  qt-host-modules:
+    description: Space-separated additional Qt host modules
+    default: qtshadertools qtwebsockets qtmultimedia qt5compat qtimageformats
+  jobs:
+    description: Parallel Qt compile jobs
+    default: '4'
+  image:
+    description: Tag for the locally loaded Docker image
+    default: ci-toolkit-windows-cross-qt6:local
+outputs:
+  image:
+    description: Tag of the locally loaded Docker image
+    value: ${{ inputs.image }}
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-buildx-action@v3
+    - uses: docker/build-push-action@v6
+      with:
+        context: ${{ github.action_path }}/../../docker/windows
+        platforms: linux/amd64
+        load: true
+        tags: ${{ inputs.image }}
+        build-args: |
+          QT_VERSION=${{ inputs.qt-version }}
+          QT_SOURCE_SHA256=${{ inputs.qt-source-sha256 }}
+          QT_SUBMODULES=${{ inputs.qt-submodules }}
+          QT_HOST_MODULES=${{ inputs.qt-host-modules }}
+          QT_BUILD_JOBS=${{ inputs.jobs }}
+        cache-from: type=gha,scope=windows-cross-qt${{ inputs.qt-version }}
+        cache-to: type=gha,mode=max,ignore-error=true,scope=windows-cross-qt${{ inputs.qt-version }}
