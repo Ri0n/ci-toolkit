@@ -30,19 +30,35 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate cross-configuration driver
-        run: bash tests/android/configure.sh
+        run: |
+          bash tests/android/configure.sh
+          bash tests/android/retry-download-test.sh
       - uses: ./actions/setup-android
         id: image
         with:
           qt-version: ${{ inputs.qt-version || '6.12.1' }}
           accept-sdk-licenses: 'yes'
+      - name: Set Gradle cache directory
+        run: echo "GRADLE_CACHE_DIR=$RUNNER_TEMP/ci-toolkit-gradle" >> "$GITHUB_ENV"
+      - name: Restore Gradle dependency cache
+        id: gradle-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.GRADLE_CACHE_DIR }}/caches
+            ${{ env.GRADLE_CACHE_DIR }}/wrapper
+          key: android-gradle-${{ runner.os }}-qt${{ inputs.qt-version || '6.12.1' }}-${{ hashFiles('tests/android/**', 'docker/android/Dockerfile') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            android-gradle-${{ runner.os }}-qt${{ inputs.qt-version || '6.12.1' }}-${{ hashFiles('tests/android/**', 'docker/android/Dockerfile') }}-
+            android-gradle-${{ runner.os }}-qt${{ inputs.qt-version || '6.12.1' }}-
       - name: Link Qt consumers for all default ABIs and build an APK
         env:
           IMAGE: ${{ steps.image.outputs.image }}
         run: |
+          mkdir -p "$GRADLE_CACHE_DIR"
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -e ANDROID_SOURCE_DIR=/src/tests/android \
-            -v "$PWD:/src" -w /src "$IMAGE" bash -euc '
+            -e ANDROID_SOURCE_DIR=/src/tests/android -e GRADLE_USER_HOME=/gradle \
+            -v "$GRADLE_CACHE_DIR:/gradle" -v "$PWD:/src" -w /src "$IMAGE" bash -euo pipefail -c '
               readelf="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
               for abi in arm64-v8a x86_64 x86; do
                 bash /opt/ci-toolkit/android/configure.sh "$abi" 28
@@ -56,8 +72,16 @@ jobs:
                 esac
                 "$readelf" -h "$lib" | grep -F "$machine"
               done
-              cmake --build build-android-arm64-v8a --target android_smoke_make_apk --parallel 4
+              bash tests/android/retry-download.sh cmake --build build-android-arm64-v8a --target android_smoke_make_apk --parallel 4
               apk=$(find build-android-arm64-v8a -name "*.apk" -print -quit)
               test -n "$apk"
               unzip -Z1 "$apk" | grep -E "^lib/arm64-v8a/libandroid_smoke.*\.so$"
             '
+      - name: Save Gradle dependency cache
+        if: always() && steps.gradle-cache.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.GRADLE_CACHE_DIR }}/caches
+            ${{ env.GRADLE_CACHE_DIR }}/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
