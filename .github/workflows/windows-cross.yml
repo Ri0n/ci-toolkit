@@ -1,0 +1,43 @@
+name: Windows cross-compilation
+on:
+  pull_request:
+    paths:
+      - 'docker/windows/**'
+      - 'actions/setup-windows-cross/**'
+      - 'tests/windows/**'
+      - '.github/workflows/windows-cross.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docker/windows/**'
+      - 'actions/setup-windows-cross/**'
+      - 'tests/windows/**'
+      - '.github/workflows/windows-cross.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate cross-configuration driver
+        run: bash tests/windows/configure.sh
+      - uses: ./actions/setup-windows-cross
+        id: image
+      - name: Link a Windows Qt consumer and check PE architecture
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e WINDOWS_SOURCE_DIR=/src/tests/windows \
+            -v "$PWD:/src" -w /src "$IMAGE" bash -euc '
+              bash /opt/ci-toolkit/windows/configure.sh
+              cmake --build build-windows-x86_64 --parallel 4
+              exe=build-windows-x86_64/windows_smoke.exe
+              x86_64-w64-mingw32-objdump -f "$exe" | grep -F "file format pei-x86-64"
+              x86_64-w64-mingw32-objdump -p "$exe" | grep -F "DLL Name: Qt6Core.dll"
+            '

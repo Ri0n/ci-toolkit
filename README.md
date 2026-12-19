@@ -69,6 +69,24 @@ Pass additional CMake arguments after the deployment target. Set `OSXCROSS_EXTRA
 
 `macos_macho.py ARCH DEPLOYMENT_TARGET FILE...` checks the selected architecture and recorded deployment targets. The workflow builds Qt Core shared-library and executable consumers with moc for both architectures; it does not execute macOS binaries. Keep native runtime smoke tests separately.
 
+## Windows cross-compilation (experimental)
+
+The `windows-cross-qt6` image targets x86_64 Windows with MinGW-w64 (GCC, POSIX threads). It builds the matching Windows Qt from verified official source, using the Linux Qt tools of the same version. It includes CMake, Ninja, ccache, NSIS, the cross compiler/linker/resource tools, Qt Core/GUI/Widgets, Quick, Svg, WebSockets, Multimedia, Qt Tools, Core5Compat and image formats. The first image build is expensive; subsequent builds can reuse the resulting SDK. This is not an MSVC-compatible SDK. ActiveQt is excluded: its Windows-only host tool `idc` cannot be supplied by the Linux Qt host SDK. No Wine runtime test or FFmpeg multimedia backend is included in this initial version.
+
+```sh
+docker build -t windows-cross-qt6:6.12.1 docker/windows
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$PWD:/src" -w /src windows-cross-qt6:6.12.1 \
+  bash -euc '
+    bash /opt/ci-toolkit/windows/configure.sh
+    cmake --build build-windows-x86_64 --parallel 4
+  '
+```
+
+Use `actions/setup-windows-cross` for GitHub Actions, or the Dockerfile in any other Linux x86_64 CI. When overriding `QT_VERSION`, also override `QT_SOURCE_SHA256` (the [official release mirrorlist](https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz.mirrorlist) gives the checksum). `QT_SUBMODULES`, `QT_HOST_MODULES` and `QT_BUILD_JOBS` are independently configurable. The host module set must cover the tools needed by the complete target dependency graph (including optional dependencies, such as Qt Quick 3D tools for Qt Multimedia).
+
+Pass project-specific flags to the driver; use `WINDOWS_EXTRA_ROOTS` for semicolon-separated absolute target dependency prefixes, `WINDOWS_SOURCE_DIR` for source and `WINDOWS_BUILD_DIR` for build directory overrides. The driver emits a reusable CMake toolchain for nested CMake projects. Build target dependencies with the same MinGW toolchain; do not mix in existing MSVC SDKs. Keep native Windows builds and runtime tests until the cross-built applications have been validated. Image publication is not enabled by default.
+
 ## Provenance
 
 The osxcross recipe, toolchain, and Mach-O audit are adapted from [MatterLeast PR #654](https://github.com/Ri0n/matterleast/pull/654) and its current master version.
