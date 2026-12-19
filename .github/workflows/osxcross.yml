@@ -1,0 +1,51 @@
+name: macOS cross-compilation
+on:
+  push:
+    paths:
+      - 'docker/osxcross/**'
+      - 'actions/setup-osxcross/**'
+      - 'tests/osxcross/**'
+      - '.github/workflows/osxcross.yml'
+  pull_request:
+    paths:
+      - 'docker/osxcross/**'
+      - 'actions/setup-osxcross/**'
+      - 'tests/osxcross/**'
+      - '.github/workflows/osxcross.yml'
+  workflow_dispatch:
+    inputs:
+      qt-version:
+        description: Exact Qt version to validate
+        type: string
+        default: '6.12.1'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate cross-configuration driver
+        run: bash tests/osxcross/configure.sh
+      - uses: ./actions/setup-osxcross
+        id: image
+        with:
+          qt-version: ${{ inputs.qt-version || '6.12.1' }}
+      - name: Build and link Qt smoke consumers for both architectures
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e OSXCROSS_SOURCE_DIR=/src/tests/osxcross \
+            -v "$PWD:/src" -w /src "$IMAGE" bash -euc '
+              for arch in arm64 x86_64; do
+                bash /opt/ci-toolkit/osxcross/configure.sh "$arch" 14.4
+                cmake --build "build-osxcross-$arch" --parallel 4
+                cmake --install "build-osxcross-$arch" --prefix "/src/stage-$arch"
+                python3 /opt/ci-toolkit/osxcross/macos_macho.py "$arch" 14.4 \
+                  "stage-$arch/bin/consumer" "stage-$arch/lib/libsmoke.dylib"
+              done
+            '

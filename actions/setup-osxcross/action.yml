@@ -1,0 +1,31 @@
+name: Set up Qt macOS cross-compilation image
+description: Build or restore the shared osxcross image on an x86_64 Linux runner
+inputs:
+  qt-version:
+    description: Exact target and host Qt version
+    required: true
+  qt-modules:
+    description: Space-separated optional Qt modules (empty for Qt Base)
+    default: qtwebsockets qtmultimedia
+  image:
+    description: Tag for the local image
+    default: ci-toolkit-osxcross:local
+outputs:
+  image:
+    description: Tag of the locally loaded Docker image
+    value: ${{ inputs.image }}
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-buildx-action@v3
+    - uses: docker/build-push-action@v6
+      with:
+        context: ${{ github.action_path }}/../../docker/osxcross
+        platforms: linux/amd64
+        load: true
+        tags: ${{ inputs.image }}
+        build-args: |
+          QT_VERSION=${{ inputs.qt-version }}
+          QT_MODULES=${{ inputs.qt-modules }}
+        cache-from: type=gha,scope=osxcross-qt${{ inputs.qt-version }}
+        cache-to: type=gha,mode=max,ignore-error=true,scope=osxcross-qt${{ inputs.qt-version }}
