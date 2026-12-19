@@ -1,0 +1,56 @@
+name: macOS GStreamer SDK extraction
+on:
+  push:
+    paths:
+      - 'actions/prepare-macos-gstreamer/**'
+      - 'tests/macos-gstreamer/**'
+      - '.github/workflows/macos-gstreamer.yml'
+  pull_request:
+    paths:
+      - 'actions/prepare-macos-gstreamer/**'
+      - 'tests/macos-gstreamer/**'
+      - '.github/workflows/macos-gstreamer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Unit tests
+        run: python3 -B -m unittest discover -s tests/macos-gstreamer -v
+      # Smoke fixture only; production consumers provide their own version/digests.
+      - uses: ./actions/prepare-macos-gstreamer
+        id: sdk
+        with:
+          version: '1.28.9'
+          runtime-sha256: 05d27c8e9b4374bbcf1788cf1604bb4b1a4bdcbdc13bc37b67d3a225c8aa86a6
+          devel-sha256: 54e27ccc9af096f7f12cff32b6111b7f1b867d968cb8888e80719ad46a97c777
+          profile: full
+      - name: Verify SDK and runtime plugins
+        env:
+          PKG_CONFIG_LIBDIR: ${{ steps.sdk.outputs.pkg-config-dir }}
+          SDK: ${{ steps.sdk.outputs.prefix }}
+        run: |
+          set -euo pipefail
+          unset PKG_CONFIG_PATH PKG_CONFIG_SYSROOT_DIR
+          test "$(pkg-config --modversion gstreamer-1.0)" = 1.28.9
+          pkg-config --exists gstreamer-app-1.0 gstreamer-video-1.0 gstreamer-rtp-1.0 gstreamer-webrtc-1.0
+          test -s "$SDK/lib/libgstreamer-1.0.0.dylib"
+          test -n "$(find "$SDK" -type f -name gst-plugin-scanner -print -quit)"
+          test -n "$(find "$SDK/lib/gstreamer-1.0" -name 'libgstwebrtcdsp.*' -print -quit)"
+      - name: Extract minimal compilation profile from the same installers
+        run: |
+          bash actions/prepare-macos-gstreamer/prepare.sh 1.28.9 \
+            05d27c8e9b4374bbcf1788cf1604bb4b1a4bdcbdc13bc37b67d3a225c8aa86a6 \
+            54e27ccc9af096f7f12cff32b6111b7f1b867d968cb8888e80719ad46a97c777 \
+            core/GStreamer.framework .macos-gstreamer/downloads core
+          export PKG_CONFIG_LIBDIR="$PWD/core/GStreamer.framework/Versions/1.0/lib/pkgconfig"
+          unset PKG_CONFIG_PATH PKG_CONFIG_SYSROOT_DIR
+          test "$(pkg-config --modversion gstreamer-1.0)" = 1.28.9
+          pkg-config --exists gstreamer-app-1.0 gstreamer-video-1.0 gstreamer-rtp-1.0
+          test -s core/GStreamer.framework/Versions/1.0/lib/libgstreamer-1.0.0.dylib

@@ -6,7 +6,7 @@ ARG QT_MODULES="qtwebsockets qtmultimedia"
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates clang lld llvm cmake ninja-build make g++ git \
-    python3 python3-venv python3-pip file curl xz-utils \
+    python3 python3-venv python3-pip file curl xz-utils pkg-config \
     libxml2-dev libssl-dev zlib1g-dev libbz2-dev liblzma-dev ccache openssl \
     libgl1 libegl1 libxkbcommon0 libdbus-1-3 libfontconfig1 \
     libfreetype6 libglib2.0-0t64 \

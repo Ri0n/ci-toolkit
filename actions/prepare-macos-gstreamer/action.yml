@@ -1,0 +1,59 @@
+name: Prepare universal macOS GStreamer SDK
+description: Download checksum-pinned GStreamer packages and extract the target SDK on Linux
+inputs:
+  version:
+    description: Exact GStreamer release version
+    required: true
+  runtime-sha256:
+    description: SHA256 of the official universal macOS runtime package
+    required: true
+  devel-sha256:
+    description: SHA256 of the official universal macOS development package
+    required: true
+  framework-dir:
+    description: Destination of GStreamer.framework (must not already exist)
+    default: .macos-gstreamer/GStreamer.framework
+  download-dir:
+    description: Directory for cached official packages
+    default: .macos-gstreamer/downloads
+  profile:
+    description: core for compilation or full for plugin/runtime packaging
+    default: core
+outputs:
+  framework:
+    description: Absolute path to the extracted GStreamer.framework
+    value: ${{ steps.prepare.outputs.framework }}
+  prefix:
+    description: Absolute path to Versions/1.0
+    value: ${{ steps.prepare.outputs.prefix }}
+  pkg-config-dir:
+    description: Absolute path to the target pkg-config files
+    value: ${{ steps.prepare.outputs.pkg-config-dir }}
+runs:
+  using: composite
+  steps:
+    - name: Install Linux CPIO extractor
+      shell: bash
+      run: |
+        command -v bsdtar >/dev/null || {
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+        }
+    - name: Restore verified-download cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.download-dir }}/*.pkg
+        key: macos-gstreamer-${{ inputs.version }}-${{ inputs.runtime-sha256 }}-${{ inputs.devel-sha256 }}
+    - name: Extract SDK
+      id: prepare
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        RUNTIME_SHA256: ${{ inputs.runtime-sha256 }}
+        DEVEL_SHA256: ${{ inputs.devel-sha256 }}
+        FRAMEWORK_DIR: ${{ inputs.framework-dir }}
+        DOWNLOAD_DIR: ${{ inputs.download-dir }}
+        PROFILE: ${{ inputs.profile }}
+      run: |
+        bash "${{ github.action_path }}/prepare.sh" "$VERSION" "$RUNTIME_SHA256" "$DEVEL_SHA256" \
+          "$FRAMEWORK_DIR" "$DOWNLOAD_DIR" "$PROFILE"

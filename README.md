@@ -69,6 +69,24 @@ Pass additional CMake arguments after the deployment target. Set `OSXCROSS_EXTRA
 
 `macos_macho.py ARCH DEPLOYMENT_TARGET FILE...` checks the selected architecture and recorded deployment targets. The workflow builds Qt Core shared-library and executable consumers with moc for both architectures; it does not execute macOS binaries. Keep native runtime smoke tests separately.
 
+### Optional macOS GStreamer SDK
+
+Use the same official universal runtime and development installers for both macOS architectures. The Linux action verifies the caller's exact SHA256 digests on every run, caches only the installers, and extracts the framework without executing any Apple installer scripts. The `core` profile supplies headers and shared libraries for plugin compilation; `full` additionally extracts the upstream runtime plugins and their dependencies, plus development metadata. Static archives are omitted. Application packagers remain responsible for selecting redistributable plugins, relocating library paths, bundling licenses and signing.
+
+```yaml
+- uses: Ri0n/ci-toolkit/actions/prepare-macos-gstreamer@main # pin in production
+  id: gst
+  with:
+    version: ${{ steps.deps.outputs.gstreamer_version }}
+    runtime-sha256: ${{ steps.deps.outputs.gstreamer_runtime_sha256 }}
+    devel-sha256: ${{ steps.deps.outputs.gstreamer_devel_sha256 }}
+    profile: full
+```
+
+Mount `steps.gst.outputs.framework` read-only at `/Library/Frameworks/GStreamer.framework` inside the osxcross container. Set `PKG_CONFIG_LIBDIR=/Library/Frameworks/GStreamer.framework/Versions/1.0/lib/pkgconfig` and unset `PKG_CONFIG_PATH` and `PKG_CONFIG_SYSROOT_DIR` so Linux's pkg-config resolves target libraries only. Include the target prefix in `OSXCROSS_EXTRA_ROOTS`. The action also returns `prefix` and `pkg-config-dir` as absolute host paths. The Docker image contains Linux pkg-config.
+
+Outside GitHub Actions, use `bash actions/prepare-macos-gstreamer/prepare.sh VERSION RUNTIME_SHA256 DEVEL_SHA256 FRAMEWORK_DIR DOWNLOAD_DIR core|full` with Python 3, curl, sha256sum and bsdtar installed. The framework destination must not already exist.
+
 ## Windows cross-compilation (experimental)
 
 The `windows-cross-qt6` image targets x86_64 Windows with MinGW-w64 (GCC, POSIX threads). It builds the matching Windows Qt from verified official source, using the Linux Qt tools of the same version. It includes CMake, Ninja, ccache, NSIS, the cross compiler/linker/resource tools, Qt Core/GUI/Widgets, Quick, Svg, WebSockets, Multimedia, Qt Tools, Core5Compat and image formats. The first image build is expensive; subsequent builds can reuse the resulting SDK. This is not an MSVC-compatible SDK. ActiveQt is excluded: its Windows-only host tool `idc` cannot be supplied by the Linux Qt host SDK. No Wine runtime test or FFmpeg multimedia backend is included in this initial version.
@@ -92,3 +110,5 @@ Pass project-specific flags to the driver; use `WINDOWS_EXTRA_ROOTS` for semicol
 The osxcross recipe, toolchain, and Mach-O audit are adapted from [MatterLeast PR #654](https://github.com/Ri0n/matterleast/pull/654) and its current master version.
 
 The version actions and tests are adapted from [MatterLeast PR #671](https://github.com/Ri0n/matterleast/pull/671). The original GPL-3.0 license text is retained in [COPYING](COPYING).
+
+The Linux GStreamer SDK extractor is adapted from [PsiMedia PR #36](https://github.com/psi-im/psimedia/pull/36).
