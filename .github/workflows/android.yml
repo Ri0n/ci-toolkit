@@ -40,9 +40,11 @@ jobs:
           qt-version: ${{ inputs.qt-version || '6.12.1' }}
           accept-sdk-licenses: 'yes'
           shell-abi: arm64-v8a
+          cmake-version: '3.31.6'
       - name: Verify custom build shell
         shell: ci-android {0}
         run: |
+          cmake --version | grep -F "cmake version 3.31.6"
           test -x "$QT_ROOT_DIR/bin/qt-cmake"
           test -x "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           test "$PWD" = "$GITHUB_WORKSPACE"

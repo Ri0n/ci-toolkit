@@ -5,18 +5,23 @@ ARG ANDROID_ABIS="arm64-v8a x86_64 x86"
 ARG ANDROID_NDK_VERSION=27.2.12479018
 ARG ANDROID_SDK_PACKAGES="platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0 platform-tools"
 ARG ACCEPT_ANDROID_SDK_LICENSES=no
+ARG CMAKE_VERSION=""
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl git file unzip zip xz-utils cmake ninja-build make g++ \
     ccache extra-cmake-modules python3 python3-venv openjdk-17-jdk-headless \
     libgl1 libegl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libfreetype6 libglib2.0-0t64 \
     && rm -rf /var/lib/apt/lists/*
+RUN if [ -n "$CMAKE_VERSION" ]; then \
+      python3 -m venv /opt/cmake && /opt/cmake/bin/pip install --no-cache-dir "cmake==$CMAKE_VERSION" \
+      && /opt/cmake/bin/cmake --version; \
+    fi
 ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ENV ANDROID_HOME=/opt/android-sdk
 ENV ANDROID_SDK_ROOT=/opt/android-sdk
 ENV ANDROID_NDK_ROOT=/opt/android-sdk/ndk/${ANDROID_NDK_VERSION}
 ENV ANDROID_NDK_HOME=${ANDROID_NDK_ROOT}
-ENV PATH=${JAVA_HOME}/bin:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools:/opt/aqt/bin:$PATH
+ENV PATH=/opt/cmake/bin:${JAVA_HOME}/bin:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools:/opt/aqt/bin:$PATH
 # Android SDK Command-line Tools 12.0 (11076708), Linux x86_64.
 RUN test "$ACCEPT_ANDROID_SDK_LICENSES" = yes \
     && curl -fsSL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/sdk.zip \
