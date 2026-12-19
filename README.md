@@ -61,7 +61,7 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
   '
 ```
 
-Use `actions/setup-windows-cross` for GitHub Actions, or the Dockerfile in any other Linux x86_64 CI. When overriding `QT_VERSION`, also override `QT_SOURCE_SHA256` (the [official release mirrorlist](https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz.mirrorlist) gives the checksum). `QT_SUBMODULES`, `QT_HOST_MODULES` and `QT_BUILD_JOBS` are independently configurable.
+Use `actions/setup-windows-cross` for GitHub Actions, or the Dockerfile in any other Linux x86_64 CI. When overriding `QT_VERSION`, also override `QT_SOURCE_SHA256` (the [official release mirrorlist](https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz.mirrorlist) gives the checksum). `QT_SUBMODULES`, `QT_HOST_MODULES` and `QT_BUILD_JOBS` are independently configurable. The host module set must cover the tools needed by the complete target dependency graph (including optional dependencies, such as Qt Quick 3D tools for Qt Multimedia).
 
 Pass project-specific flags to the driver; use `WINDOWS_EXTRA_ROOTS` for semicolon-separated absolute target dependency prefixes, `WINDOWS_SOURCE_DIR` for source and `WINDOWS_BUILD_DIR` for build directory overrides. The driver emits a reusable CMake toolchain for nested CMake projects. Build target dependencies with the same MinGW toolchain; do not mix in existing MSVC SDKs. Keep native Windows builds and runtime tests until the cross-built applications have been validated. Image publication is not enabled by default.
 

@@ -12,7 +12,7 @@ inputs:
     default: qtbase,qtdeclarative,qtshadertools,qtsvg,qtwebsockets,qtmultimedia,qttools,qt5compat,qtimageformats
   qt-host-modules:
     description: Space-separated additional Qt host modules
-    default: qtshadertools qtwebsockets qtmultimedia qt5compat qtimageformats
+    default: qtshadertools qtwebsockets qtmultimedia qt5compat qtimageformats qtquick3d qtquicktimeline
   jobs:
     description: Parallel Qt compile jobs
     default: '4'

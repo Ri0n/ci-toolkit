@@ -2,7 +2,9 @@ FROM ubuntu:26.04
 ARG QT_VERSION=6.12.1
 ARG QT_SOURCE_SHA256=cedb7a6dd4aec5d1c9d03df46028a523c9a274869528a6f3041667f47d14966f
 ARG QT_SUBMODULES=qtbase,qtdeclarative,qtshadertools,qtsvg,qtwebsockets,qtmultimedia,qttools,qt5compat,qtimageformats
-ARG QT_HOST_MODULES="qtshadertools qtwebsockets qtmultimedia qt5compat qtimageformats"
+# Qt Multimedia's optional Quick3D dependency can expand the target module graph.
+# Install the matching host tools as well, notably balsam.
+ARG QT_HOST_MODULES="qtshadertools qtwebsockets qtmultimedia qt5compat qtimageformats qtquick3d qtquicktimeline"
 ARG QT_BUILD_JOBS=4
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
