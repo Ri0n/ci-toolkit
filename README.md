@@ -49,7 +49,7 @@ Pass additional CMake arguments after the deployment target. Set `OSXCROSS_EXTRA
 
 ## Windows cross-compilation (experimental)
 
-The `windows-cross-qt6` image targets x86_64 Windows with MinGW-w64 (GCC, POSIX threads). It builds the matching Windows Qt from verified official source, using the Linux Qt tools of the same version. It includes CMake, Ninja, ccache, NSIS, the cross compiler/linker/resource tools, Qt Core/GUI/Widgets, Quick, Svg, WebSockets, Multimedia, Qt Tools, Core5Compat and image formats. The first image build is expensive; subsequent builds can reuse the resulting SDK. This is not an MSVC-compatible SDK. No Wine runtime test or FFmpeg multimedia backend is included in this initial version.
+The `windows-cross-qt6` image targets x86_64 Windows with MinGW-w64 (GCC, POSIX threads). It builds the matching Windows Qt from verified official source, using the Linux Qt tools of the same version. It includes CMake, Ninja, ccache, NSIS, the cross compiler/linker/resource tools, Qt Core/GUI/Widgets, Quick, Svg, WebSockets, Multimedia, Qt Tools, Core5Compat and image formats. The first image build is expensive; subsequent builds can reuse the resulting SDK. This is not an MSVC-compatible SDK. ActiveQt is excluded: its Windows-only host tool `idc` cannot be supplied by the Linux Qt host SDK. No Wine runtime test or FFmpeg multimedia backend is included in this initial version.
 
 ```sh
 docker build -t windows-cross-qt6:6.12.1 docker/windows

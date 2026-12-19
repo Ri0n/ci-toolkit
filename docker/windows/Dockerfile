@@ -26,6 +26,8 @@ RUN set -eu; set -f; set -- $QT_HOST_MODULES; \
 ENV QT_HOST_PATH=/opt/qt-host/current
 ENV WINDOWS_QT_TARGET=/opt/qt-target/current
 COPY toolchain.cmake configure.sh /opt/ci-toolkit/windows/
+# ActiveQt's idc is a Windows host tool, unavailable in the Linux host SDK.
+# Exclude that optional Qt Tools dependency from this cross-compiled SDK.
 # The Qt archive checksum comes from the official release mirrorlist and must
 # be updated together with QT_VERSION. All products use the same target SDK.
 RUN set -eux; \
@@ -39,7 +41,7 @@ RUN set -eux; \
     /tmp/qt-src/configure -opensource -confirm-license -release \
         -prefix "$WINDOWS_QT_TARGET" -qt-host-path "$QT_HOST_PATH" \
         -xplatform win32-g++ -nomake tests -nomake examples \
-        -submodules "$QT_SUBMODULES" -- \
+        -skip qtactiveqt -submodules "$QT_SUBMODULES" -- \
         -DCMAKE_TOOLCHAIN_FILE=/opt/ci-toolkit/windows/toolchain.cmake \
         -DQT_FEATURE_ffmpeg=OFF; \
     cmake --build . --parallel "$QT_BUILD_JOBS"; \

@@ -8,7 +8,7 @@ inputs:
     description: SHA-256 of the corresponding Qt source tarball
     default: cedb7a6dd4aec5d1c9d03df46028a523c9a274869528a6f3041667f47d14966f
   qt-submodules:
-    description: Comma-separated Qt source modules
+    description: Comma-separated Qt source modules (ActiveQt is excluded)
     default: qtbase,qtdeclarative,qtshadertools,qtsvg,qtwebsockets,qtmultimedia,qttools,qt5compat,qtimageformats
   qt-host-modules:
     description: Space-separated additional Qt host modules
