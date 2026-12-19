@@ -1,0 +1,40 @@
+name: Check out versioned sources
+description: Check out the selected revision and prepare its self-contained .version file
+inputs:
+  ref:
+    description: Optional branch, tag or commit to build
+    default: ''
+  fetch-depth:
+    description: Number of commits to fetch (0 for full history)
+    default: '1'
+  persist-credentials:
+    description: Keep checkout credentials for subsequent Git commands
+    default: 'false'
+  version:
+    description: Optional explicit package version
+    default: ''
+  mainline:
+    description: First-parent history branch (defaults to the repository default branch)
+    default: ''
+outputs:
+  version:
+    description: Version written to .version
+    value: ${{ steps.resolve.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.ref }}
+        fetch-depth: ${{ inputs.fetch-depth }}
+        persist-credentials: ${{ inputs.persist-credentials }}
+    - name: Resolve numeric version
+      id: resolve
+      shell: bash
+      env:
+        CI_REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        CI_MAINLINE_REF: refs/heads/${{ inputs.mainline || github.event.repository.default_branch }}
+        CI_MAINLINE_SHA: ${{ !inputs.ref && github.event.pull_request.base.ref == (inputs.mainline || github.event.repository.default_branch) && github.event.pull_request.base.sha || '' }}
+        PR_HEAD_SHA: ${{ !inputs.ref && github.event.pull_request.head.sha || '' }}
+        CI_INPUT_VERSION: ${{ inputs.version }}
+      run: bash "$GITHUB_ACTION_PATH/../prepare-version/prepare.sh"

@@ -1,0 +1,29 @@
+name: Prepare numeric CI version
+description: Resolve the version of the checked-out project and write .version
+inputs:
+  version:
+    description: Optional explicit MAJOR.MINOR[.PATCH] version (v-prefix accepted)
+    default: ''
+  mainline:
+    description: First-parent history branch (defaults to the repository default branch)
+    default: ''
+  source-sha:
+    description: Optional source commit for counting; defaults to PR head or checked-out HEAD
+    default: ''
+outputs:
+  version:
+    description: Version written to .version
+    value: ${{ steps.resolve.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - name: Resolve version
+      id: resolve
+      shell: bash
+      env:
+        CI_REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        CI_MAINLINE_REF: refs/heads/${{ inputs.mainline || github.event.repository.default_branch }}
+        CI_MAINLINE_SHA: ${{ github.event.pull_request.base.ref == (inputs.mainline || github.event.repository.default_branch) && github.event.pull_request.base.sha || '' }}
+        PR_HEAD_SHA: ${{ inputs.source-sha || github.event.pull_request.head.sha }}
+        CI_INPUT_VERSION: ${{ inputs.version }}
+      run: bash "$GITHUB_ACTION_PATH/prepare.sh"
