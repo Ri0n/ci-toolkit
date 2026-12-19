@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22)
+project(AndroidSmoke LANGUAGES CXX)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick WebSockets Multimedia)
+qt_add_executable(android_smoke main.cpp)
+target_link_libraries(android_smoke PRIVATE Qt6::Core Qt6::Gui Qt6::Quick Qt6::WebSockets Qt6::Multimedia)
+set_target_properties(android_smoke PROPERTIES QT_ANDROID_PACKAGE_NAME org.citoolkit.smoke QT_ANDROID_MIN_SDK_VERSION 28)

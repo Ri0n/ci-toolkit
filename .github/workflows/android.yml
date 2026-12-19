@@ -1,0 +1,63 @@
+name: Android cross-compilation
+on:
+  pull_request:
+    paths:
+      - 'docker/android/**'
+      - 'actions/setup-android/**'
+      - 'tests/android/**'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docker/android/**'
+      - 'actions/setup-android/**'
+      - 'tests/android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+    inputs:
+      qt-version:
+        description: Exact Qt version to validate
+        type: string
+        default: '6.12.1'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate cross-configuration driver
+        run: bash tests/android/configure.sh
+      - uses: ./actions/setup-android
+        id: image
+        with:
+          qt-version: ${{ inputs.qt-version || '6.12.1' }}
+          accept-sdk-licenses: 'yes'
+      - name: Link Qt consumers for all default ABIs and build an APK
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e ANDROID_SOURCE_DIR=/src/tests/android \
+            -v "$PWD:/src" -w /src "$IMAGE" bash -euc '
+              readelf="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+              for abi in arm64-v8a x86_64 x86; do
+                bash /opt/ci-toolkit/android/configure.sh "$abi" 28
+                cmake --build "build-android-$abi" --target android_smoke --parallel 4
+                lib=$(find "build-android-$abi" -name "libandroid_smoke*.so" -print -quit)
+                test -n "$lib"
+                case "$abi" in
+                  arm64-v8a) machine=AArch64 ;;
+                  x86_64) machine="Advanced Micro Devices X86-64" ;;
+                  x86) machine="Intel 80386" ;;
+                esac
+                "$readelf" -h "$lib" | grep -F "$machine"
+              done
+              cmake --build build-android-arm64-v8a --target android_smoke_make_apk --parallel 4
+              apk=$(find build-android-arm64-v8a -name "*.apk" -print -quit)
+              test -n "$apk"
+              unzip -Z1 "$apk" | grep -E "^lib/arm64-v8a/libandroid_smoke.*\.so$"
+            '

@@ -21,9 +21,31 @@ The resolver fetches commit metadata in a separate temporary bare repository wit
 
 The example uses `@main` for development only. Pin production integrations before adoption.
 
+## Android cross-compilation
+
+The `android-qt6` image contains Linux-host Qt tools, Qt Android kits for arm64-v8a, x86_64 and x86, JDK 17, SDK platforms/build-tools, NDK r27c, CMake, Ninja and ccache. The Qt version, modules, NDK revision, SDK packages and ABI list are build arguments; the caller owns the application minimum API, Gradle wrapper, dependency locks and signing keys.
+
+Build it directly in any Docker-compatible Linux x86_64 CI (accept the Android SDK license before setting the build argument):
+
+```sh
+docker build -t android-qt6:6.12.1 \
+  --build-arg ACCEPT_ANDROID_SDK_LICENSES=yes \
+  --build-arg QT_VERSION=6.12.1 docker/android
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$PWD:/src" -w /src android-qt6:6.12.1 \
+  bash -euc '
+    bash /opt/ci-toolkit/android/configure.sh arm64-v8a 28
+    cmake --build build-android-arm64-v8a --parallel 4
+  '
+```
+
+Or use the `actions/setup-android` composite action with `qt-version` and `accept-sdk-licenses: 'yes'` to build/load the image with BuildKit caching. Set `ANDROID_SOURCE_DIR` and `ANDROID_BUILD_DIR` to override paths. Each target kit is accessible at `/opt/qt-target/ABI`; `QT_HOST_PATH`, `ANDROID_SDK_ROOT` and `ANDROID_NDK_ROOT` are set in the image. Projects can use the driver or invoke the kit's `bin/qt-cmake` directly. Persist Gradle and ccache directories outside the container if needed. The smoke workflow cross-links Qt consumers for all default ABIs and builds a single-ABI APK; it does not execute an emulator.
+
+No registry publishing is enabled. Review all third-party redistribution terms before pushing images containing Qt or Android SDKs to a registry. For other CI environments, use the same Dockerfile or an appropriately authorized registry.
+
 ## macOS cross-compilation
 
-Run from an x86_64 Linux GitHub runner. The image contains distinct Linux-host and macOS-target Qt installations, an osxcross SDK/toolchain, ccache, Mach-O inspection, ad-hoc signing and DMG packaging tools. Both arm64 and x86_64 targets use the same image.
+The `osxcross-qt6` image can also be built outside GitHub Actions: `docker build -t osxcross-qt6:6.12.1 --build-arg QT_VERSION=6.12.1 docker/osxcross`. Run from an x86_64 Linux runner. The image contains distinct Linux-host and macOS-target Qt installations, an osxcross SDK/toolchain, ccache, Mach-O inspection, ad-hoc signing and DMG packaging tools. Both arm64 and x86_64 targets use the same image.
 
 ```yaml
 steps:
