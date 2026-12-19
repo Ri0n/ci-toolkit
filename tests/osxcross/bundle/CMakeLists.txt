@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.21)
+project(BundleSmoke LANGUAGES CXX)
+find_package(Qt6 REQUIRED COMPONENTS Quick Sql)
+add_executable(Smoke MACOSX_BUNDLE main.cpp)
+target_link_libraries(Smoke PRIVATE Qt6::Quick Qt6::Sql)
+install(TARGETS Smoke BUNDLE DESTINATION .)

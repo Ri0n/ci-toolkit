@@ -62,4 +62,4 @@ RUN set -eux; \
     rm -rf "$archive" /tmp/zapp; zapp dmg --help
 
 # Shared build driver and binary audit are independent of the caller project.
-COPY toolchain.cmake configure.sh macos_macho.py /opt/ci-toolkit/osxcross/
+COPY toolchain.cmake configure.sh macos_macho.py deploy.py /opt/ci-toolkit/osxcross/

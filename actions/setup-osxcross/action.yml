@@ -17,6 +17,14 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Resolve image configuration
+      id: configuration
+      shell: bash
+      env:
+        MODULES: ${{ inputs.qt-modules }}
+      run: |
+        key=$(printf '%s' "$MODULES" | sha256sum | cut -c1-16)
+        echo "key=$key" >> "$GITHUB_OUTPUT"
     - uses: docker/setup-buildx-action@v3
     - uses: docker/build-push-action@v6
       with:
@@ -27,5 +35,5 @@ runs:
         build-args: |
           QT_VERSION=${{ inputs.qt-version }}
           QT_MODULES=${{ inputs.qt-modules }}
-        cache-from: type=gha,scope=osxcross-qt${{ inputs.qt-version }}
-        cache-to: type=gha,mode=max,ignore-error=true,scope=osxcross-qt${{ inputs.qt-version }}
+        cache-from: type=gha,scope=osxcross-qt${{ inputs.qt-version }}-${{ steps.configuration.outputs.key }}
+        cache-to: type=gha,mode=max,ignore-error=true,scope=osxcross-qt${{ inputs.qt-version }}-${{ steps.configuration.outputs.key }}
