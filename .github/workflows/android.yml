@@ -32,12 +32,21 @@ jobs:
       - name: Validate cross-configuration driver
         run: |
           bash tests/android/configure.sh
+          bash tests/android/custom-shell.sh
           bash tests/android/retry-download-test.sh
       - uses: ./actions/setup-android
         id: image
         with:
           qt-version: ${{ inputs.qt-version || '6.12.1' }}
           accept-sdk-licenses: 'yes'
+          shell-abi: arm64-v8a
+      - name: Verify custom build shell
+        shell: ci-android {0}
+        run: |
+          test -x "$QT_ROOT_DIR/bin/qt-cmake"
+          test -x "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          test "$PWD" = "$GITHUB_WORKSPACE"
+          test -d "$RUNNER_TEMP"
       - name: Set Gradle cache directory
         run: echo "GRADLE_CACHE_DIR=$RUNNER_TEMP/ci-toolkit-gradle" >> "$GITHUB_ENV"
       - name: Restore Gradle dependency cache

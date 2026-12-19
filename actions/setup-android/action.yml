@@ -11,8 +11,11 @@ inputs:
     description: Space-separated target ABIs
     default: arm64-v8a x86_64 x86
   ndk-version:
-    description: Exact Android NDK revision
+    description: Exact Android NDK revision (or r27c)
     default: '27.2.12479018'
+  shell-abi:
+    description: Optional target ABI for the ci-android custom shell
+    default: ''
   sdk-packages:
     description: Space-separated Android SDK packages
     default: platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0 platform-tools
@@ -29,6 +32,22 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Resolve NDK revision
+      id: ndk
+      shell: bash
+      env:
+        NDK: ${{ inputs.ndk-version }}
+        ABIS: ${{ inputs.android-abis }}
+        MODULES: ${{ inputs.qt-modules }}
+        SDK_PACKAGES: ${{ inputs.sdk-packages }}
+      run: |
+        if [[ "$NDK" == r27c ]]; then
+          NDK=27.2.12479018
+        fi
+        [[ "$NDK" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+        echo "revision=$NDK" >> "$GITHUB_OUTPUT"
+        key=$(printf '%s\0' "$ABIS" "$MODULES" "$SDK_PACKAGES" | sha256sum | cut -c1-16)
+        echo "configuration=$key" >> "$GITHUB_OUTPUT"
     - uses: docker/setup-buildx-action@v3
     - uses: docker/build-push-action@v6
       with:
@@ -40,8 +59,25 @@ runs:
           QT_VERSION=${{ inputs.qt-version }}
           QT_MODULES=${{ inputs.qt-modules }}
           ANDROID_ABIS=${{ inputs.android-abis }}
-          ANDROID_NDK_VERSION=${{ inputs.ndk-version }}
+          ANDROID_NDK_VERSION=${{ steps.ndk.outputs.revision }}
           ANDROID_SDK_PACKAGES=${{ inputs.sdk-packages }}
           ACCEPT_ANDROID_SDK_LICENSES=${{ inputs.accept-sdk-licenses }}
-        cache-from: type=gha,scope=android-qt${{ inputs.qt-version }}-ndk${{ inputs.ndk-version }}
-        cache-to: type=gha,mode=max,ignore-error=true,scope=android-qt${{ inputs.qt-version }}-ndk${{ inputs.ndk-version }}
+        cache-from: type=gha,scope=android-qt${{ inputs.qt-version }}-ndk${{ steps.ndk.outputs.revision }}-${{ steps.ndk.outputs.configuration }}
+        cache-to: type=gha,mode=max,ignore-error=true,scope=android-qt${{ inputs.qt-version }}-ndk${{ steps.ndk.outputs.revision }}-${{ steps.ndk.outputs.configuration }}
+    - name: Install custom Android build shell
+      if: inputs.shell-abi != ''
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        ABI: ${{ inputs.shell-abi }}
+        ABI_LIST: ${{ inputs.android-abis }}
+      run: |
+        case " $ABI_LIST " in
+          *" $ABI "*) ;;
+          *) echo "shell-abi is not installed in the selected image" >&2; exit 1 ;;
+        esac
+        bin="$RUNNER_TEMP/ci-toolkit-android-bin"
+        mkdir -p "$bin"
+        install -m 0755 "${{ github.action_path }}/ci-android" "$bin/ci-android"
+        echo "$bin" >> "$GITHUB_PATH"
+        printf 'CI_ANDROID_IMAGE=%s\nCI_ANDROID_ABI=%s\n' "$IMAGE" "$ABI" >> "$GITHUB_ENV"

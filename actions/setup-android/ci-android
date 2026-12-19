@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# GitHub Actions custom shell for one ABI inside the shared Android image.
+set -euo pipefail
+if [[ $# != 1 ]]; then
+    echo "Usage: ci-android SCRIPT" >&2
+    exit 2
+fi
+: "${CI_ANDROID_IMAGE:?Android image is not configured}"
+: "${CI_ANDROID_ABI:?Android ABI is not configured}"
+: "${GITHUB_WORKSPACE:?Missing GitHub workspace}"
+: "${RUNNER_TEMP:?Missing runner temporary directory}"
+case "$CI_ANDROID_ABI" in
+    arm64-v8a|armeabi-v7a|x86_64|x86) ;;
+    *) echo "Unsupported Android ABI: $CI_ANDROID_ABI" >&2; exit 2 ;;
+esac
+# Keep CMake's absolute source/build paths identical in every container invocation.
+# Gradle's portable caches remain available to the caller's actions/cache steps.
+mkdir -p "$HOME/.gradle"
+args=(
+    --rm --user "$(id -u):$(id -g)" -e HOME=/tmp
+    -e GRADLE_USER_HOME=/gradle
+    -v "$HOME/.gradle:/gradle"
+    -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE"
+    -v "$RUNNER_TEMP:$RUNNER_TEMP"
+    -w "$PWD"
+)
+# Never forward all of the runner environment or GitHub credentials implicitly.
+# A project can explicitly name extra variables in CI_ANDROID_ENV.
+read -r -a extra_env <<< "${CI_ANDROID_ENV:-}"
+for name in GITHUB_WORKSPACE RUNNER_TEMP GITHUB_OUTPUT GITHUB_ENV ANDROID_API ANDROID_MIN_API "${extra_env[@]}"; do
+    [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || {
+        echo "Invalid Android environment variable name: $name" >&2
+        exit 2
+    }
+    if [[ -v "$name" ]]; then
+        args+=(-e "$name")
+    fi
+done
+docker run "${args[@]}" "$CI_ANDROID_IMAGE" bash -euo pipefail -c '
+    export QT_ROOT_DIR="$(readlink -f "/opt/qt-target/$1")"
+    test -x "$QT_ROOT_DIR/bin/qt-cmake"
+    exec bash --noprofile --norc -eo pipefail "$2"
+' ci-android "$CI_ANDROID_ABI" "$1"
