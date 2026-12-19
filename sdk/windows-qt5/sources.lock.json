@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "qt": "5.15.19",
+  "toolset": "14.29",
+  "architecture": "x64",
+  "target_windows": "0x0601",
+  "source_provenance": "https://github.com/msys2/MINGW-packages/tree/32ab2afe1ea0de6a551496594ed4906f11de292e",
+  "jom": {
+    "url": "https://download.qt.io/official_releases/jom/jom_1_1_4.zip",
+    "sha256": "d533c1ef49214229681e90196ed2094691e8c4a0a0bef0b2c901debcb562682b"
+  },
+  "vcpkg": {
+    "git": "https://github.com/microsoft/vcpkg.git",
+    "commit": "d07e37a8b507a250a09696253b41e1a82df0240e",
+    "ports": [
+      "openssl",
+      "zlib",
+      "hunspell",
+      "minizip",
+      "libsrtp[openssl]"
+    ]
+  },
+  "modules": [
+    {
+      "name": "qtbase",
+      "git": "https://invent.kde.org/qt/qt/qtbase.git",
+      "commit": "fbed962c3195ab3952fa54d40e012ad1a4fdc42b"
+    },
+    {
+      "name": "qtsvg",
+      "git": "https://invent.kde.org/qt/qt/qtsvg.git",
+      "commit": "d2abfb9cb1f036446e5913fadb0f065dab9f0159"
+    },
+    {
+      "name": "qttools",
+      "url": "https://download.qt.io/archive/qt/5.15/5.15.19/submodules/qttools-everywhere-opensource-src-5.15.19.tar.xz",
+      "sha256": "2694af886130d63b8a42bcd138f4035fd8108273ebd16781f87300da352f1aa6"
+    },
+    {
+      "name": "qtmultimedia",
+      "url": "https://download.qt.io/archive/qt/5.15/5.15.19/submodules/qtmultimedia-everywhere-opensource-src-5.15.19.tar.xz",
+      "sha256": "dbfa442dff7d8204b23fbfa71389bdcc92fbc9f84036d5220d9c9fdbf9a5fb35"
+    },
+    {
+      "name": "qtwinextras",
+      "url": "https://download.qt.io/archive/qt/5.15/5.15.19/submodules/qtwinextras-everywhere-opensource-src-5.15.19.tar.xz",
+      "sha256": "cdf0e236df345ad627e8241c9ae176f1c80fefbff57715263c8e01fe9e4001a2"
+    },
+    {
+      "name": "qtimageformats",
+      "url": "https://download.qt.io/archive/qt/5.15/5.15.19/submodules/qtimageformats-everywhere-opensource-src-5.15.19.tar.xz",
+      "sha256": "e7535711cb638a90da172dfb926ff57f37478b6591a4199089876708d89cb45e"
+    },
+    {
+      "name": "qttranslations",
+      "url": "https://download.qt.io/archive/qt/5.15/5.15.19/submodules/qttranslations-everywhere-opensource-src-5.15.19.tar.xz",
+      "sha256": "967e0d259af13f47e853f183cffc9671cc054380188fee28402f6425132a2c7b"
+    }
+  ]
+}

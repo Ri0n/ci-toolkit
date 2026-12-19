@@ -1,0 +1,38 @@
+name: Windows Qt 5 SDK
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'sdk/windows-qt5/**'
+      - '.github/workflows/windows-qt5-sdk.yml'
+  pull_request:
+    paths:
+      - 'sdk/windows-qt5/**'
+      - '.github/workflows/windows-qt5-sdk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select MSVC v142 (x64)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+          toolset: '14.29'
+      - name: Build and test native SDK
+        shell: pwsh
+        run: |
+          ./sdk/windows-qt5/build.ps1 -Work "$env:RUNNER_TEMP/qt5sdk" -Output "$env:RUNNER_TEMP/qt5-sdk-artifacts"
+      - name: Upload verified SDK archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: qt-5.15.19-kde-msvc142-x64-win7-sdk
+          path: ${{ runner.temp }}/qt5-sdk-artifacts/*
+          if-no-files-found: error
+          compression-level: 0

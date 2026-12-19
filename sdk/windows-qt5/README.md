@@ -1,0 +1,37 @@
+# Experimental native Qt 5 SDK (MSVC x64)
+
+Build on Windows using the VS 2019 (v142, 14.29) x64 toolset, via
+`windows-qt5-sdk.yml`. The Windows 7 target definitions follow the existing
+legacy PsiMedia build; running on the hosted Windows runner does **not**
+establish Windows 7 compatibility. A real Windows 7 integration run is still
+required before switching any product's release packaging.
+
+The locked QtBase and QtSvg revisions are from the KDE Qt 5 Patch Collection,
+matching the MSYS2 source provenance. The other modules use Qt 5.15.19 source
+archives checked against pinned SHA-256 hashes. No QtWebKit, QtWebEngine,
+QtQuick or MSYS2 binaries are included. The release-only shared SDK includes
+QtBase, QtSvg, QtTools, QtMultimedia, QtWinExtras, QtImageFormats and
+QtTranslations, as well as the pinned vcpkg OpenSSL, zlib, hunspell, minizip and
+libsrtp dependency tree. The SDK is generic: QCA, Iris, JDNS, PsiMedia,
+plugins and product-specific dependencies remain independently versioned.
+
+The native workflow tests the ZIP extracted into a different location with CMake, Qt's Windows
+platform plugin, Qt SVG, SQLite and the linked OpenSSL 3 backend, and checks
+the presence of the common native libraries. It publishes only a CI artifact
+containing the ZIP and its SHA-256 file; it does not create/update a release.
+The ZIP contains the Qt and native dependency prefixes (`qt/` and `deps/`),
+source lock, Qt licenses, vcpkg package list and build configuration. Additional
+product-level compatibility testing and corresponding-source distribution
+must be completed before publishing or consuming it in a release.
+
+To reproduce in an x64 v142 developer shell, use a new, short work directory:
+
+```powershell
+./sdk/windows-qt5/build.ps1 -Work C:/qt5sdk -Output C:/qt5sdk-artifacts
+```
+
+A consumer must use the same MSVC-compatible ABI; this SDK is **not**
+binary-compatible with MinGW. Set `CMAKE_PREFIX_PATH` to the extracted
+`qt` and `deps` directories and include both `bin` directories in PATH
+for development/tests. Do not silently switch existing jobs to this SDK
+until the real product integration and packaging tests pass.
