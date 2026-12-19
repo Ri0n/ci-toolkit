@@ -52,16 +52,31 @@ test -f "$qt_target/lib/cmake/Qt6/Qt6Config.cmake"
 test -x "$qt_host/libexec/moc"
 export MACOSX_DEPLOYMENT_TARGET="$target"
 echo "Target $arch, minimum macOS $target, SDK $sysroot, compiler $compiler"
+# ExternalProject and try_compile may only receive CMAKE_TOOLCHAIN_FILE.
+# Materialize all target settings into one file instead of relying on parent
+# cache variables or environment variables inherited by a later build process.
+build_dir="${OSXCROSS_BUILD_DIR:-build-osxcross-$arch}"
+mkdir -p "$build_dir"
+build_dir=$(cd "$build_dir" && pwd)
+toolchain="$build_dir/ci-osxcross-toolchain.cmake"
+cmake_set() {
+    [[ "$2" != *']==]'* ]] || { echo "Unsupported toolchain path: $2" >&2; exit 1; }
+    printf 'set(%s [==[%s]==])\n' "$1" "$2"
+}
+{
+    cmake_set OSXCROSS_ARCH "$arch"
+    cmake_set OSXCROSS_DEPLOYMENT_TARGET "$target"
+    cmake_set OSXCROSS_SYSROOT "$sysroot"
+    cmake_set OSXCROSS_COMPILER "$compiler"
+    cmake_set OSXCROSS_TOOL_PREFIX "$tool_prefix"
+    cmake_set OSXCROSS_QT_TARGET "$qt_target"
+    cmake_set OSXCROSS_EXTRA_ROOTS "$extra_roots"
+    cmake_set OSXCROSS_QT_HOST "$qt_host"
+    printf 'include([==[%s/toolchain.cmake]==])\n' "$script_dir"
+} > "$toolchain"
 # Host moc does not apply the macOS-only framework include heuristic.
-cmake -S "${OSXCROSS_SOURCE_DIR:-.}" -B "${OSXCROSS_BUILD_DIR:-build-osxcross-$arch}" -G Ninja \
-    "-DCMAKE_TOOLCHAIN_FILE=$script_dir/toolchain.cmake" \
-    "-DOSXCROSS_ARCH=$arch" \
-    "-DOSXCROSS_DEPLOYMENT_TARGET=$target" \
-    "-DOSXCROSS_SYSROOT=$sysroot" \
-    "-DOSXCROSS_COMPILER=$compiler" \
-    "-DOSXCROSS_TOOL_PREFIX=$tool_prefix" \
-    "-DOSXCROSS_QT_TARGET=$qt_target" \
-    "-DOSXCROSS_EXTRA_ROOTS=$extra_roots" \
+cmake -S "${OSXCROSS_SOURCE_DIR:-.}" -B "$build_dir" -G Ninja \
+    "-DCMAKE_TOOLCHAIN_FILE=$toolchain" \
     "-DCMAKE_PREFIX_PATH=$qt_target${extra_roots:+;$extra_roots}" \
     "-DQt6_DIR=$qt_target/lib/cmake/Qt6" \
     "-DQT_HOST_PATH=$qt_host" \

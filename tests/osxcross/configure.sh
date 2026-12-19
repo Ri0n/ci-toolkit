@@ -23,11 +23,15 @@ chmod +x "$OSXCROSS_ROOT"/bin/* "$OSXCROSS_QT_HOST/libexec/moc"
 printf '#!/bin/sh\nprintf "%%s\\n" "$@"\n' > "$root/bin/cmake"
 chmod +x "$root/bin/cmake"
 export PATH="$root/bin:$PATH"
+export OSXCROSS_BUILD_DIR="$root/build"
 for arch in arm64 x86_64; do
+    export OSXCROSS_BUILD_DIR="$root/build-$arch"
     bash "$driver" "$arch" 14.4 -DPROJECT_SETTING=ON > "$root/args"
-    grep -Fx -- "-DOSXCROSS_ARCH=$arch" "$root/args"
-    grep -Fx -- "-DOSXCROSS_DEPLOYMENT_TARGET=14.4" "$root/args"
-    grep -Fx -- "-DOSXCROSS_TOOL_PREFIX=$OSXCROSS_ROOT/bin/$arch-apple-darwin-test" "$root/args"
+    toolchain="$OSXCROSS_BUILD_DIR/ci-osxcross-toolchain.cmake"
+    grep -Fx -- "-DCMAKE_TOOLCHAIN_FILE=$toolchain" "$root/args"
+    grep -Fx -- "set(OSXCROSS_ARCH [==[$arch]==])" "$toolchain"
+    grep -Fx -- "set(OSXCROSS_DEPLOYMENT_TARGET [==[14.4]==])" "$toolchain"
+    grep -Fx -- "set(OSXCROSS_TOOL_PREFIX [==[$OSXCROSS_ROOT/bin/$arch-apple-darwin-test]==])" "$toolchain"
     grep -Fx -- "-DCMAKE_PREFIX_PATH=$OSXCROSS_QT_TARGET;$OSXCROSS_EXTRA_ROOTS" "$root/args"
     grep -Fx -- "-DPROJECT_SETTING=ON" "$root/args"
 done
@@ -35,4 +39,4 @@ if bash "$driver" invalid 14.4; then exit 1; fi
 if bash "$driver" arm64 invalid; then exit 1; fi
 mkdir "$OSXCROSS_ROOT/SDK/MacOSX.other.sdk"
 if bash "$driver" arm64 14.4; then exit 1; fi
-OSXCROSS_SYSROOT="$OSXCROSS_ROOT/SDK/MacOSX.test.sdk" bash "$driver" arm64 14.4
+OSXCROSS_BUILD_DIR="$root/explicit-sdk" OSXCROSS_SYSROOT="$OSXCROSS_ROOT/SDK/MacOSX.test.sdk" bash "$driver" arm64 14.4

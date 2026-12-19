@@ -7,3 +7,12 @@ target_link_libraries(smoke PUBLIC Qt6::Core)
 add_executable(consumer main.cpp)
 target_link_libraries(consumer PRIVATE smoke)
 install(TARGETS smoke consumer LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
+# Deliberately pass only the toolchain path, as independent external dependencies do.
+include(ExternalProject)
+ExternalProject_Add(nested
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/nested"
+    BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/nested-build"
+    CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}"
+               "-DCMAKE_BUILD_TYPE=Release"
+    INSTALL_COMMAND "")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/nested-build/libnested.dylib" DESTINATION lib)

@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.19)
+project(NestedSmoke LANGUAGES C)
+if(NOT CMAKE_CROSSCOMPILING OR NOT APPLE OR NOT CMAKE_OSX_ARCHITECTURES)
+    message(FATAL_ERROR "Nested dependency is not targeting macOS")
+endif()
+add_library(nested SHARED nested.c)

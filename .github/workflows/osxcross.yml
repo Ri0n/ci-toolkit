@@ -46,6 +46,7 @@ jobs:
                 cmake --build "build-osxcross-$arch" --parallel 4
                 cmake --install "build-osxcross-$arch" --prefix "/src/stage-$arch"
                 python3 /opt/ci-toolkit/osxcross/macos_macho.py "$arch" 14.4 \
-                  "stage-$arch/bin/consumer" "stage-$arch/lib/libsmoke.dylib"
+                  "stage-$arch/bin/consumer" "stage-$arch/lib/libsmoke.dylib" \
+                  "stage-$arch/lib/libnested.dylib"
               done
             '
