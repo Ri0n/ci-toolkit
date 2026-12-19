@@ -129,8 +129,13 @@ Expand-Archive "$downloads/jom.zip" "$Work/jom"
 $jom = "$Work/jom/jom.exe"
 if (-not (Test-Path $jom)) { throw 'jom not found' }
 
-# Keep the Windows 7 target convention used by the existing legacy MSVC build.
-$env:CL = "/D_WIN32_WINNT=$($lock.target_windows) /DWINVER=$($lock.target_windows)"
+# The vcpkg triplet still targets Windows 7. Qt's MSVC sources use a modern
+# Windows SDK for declarations such as FILE_ID_INFO, even when Qt selects
+# the Windows 7 implementation at runtime. Do not force WINVER/_WIN32_WINNT
+# to 0x0601 globally; use the stock Qt MSVC mkspec and runtime fallbacks.
+if ("$env:CL $env:_CL_" -match '(?i)(?:_WIN32_WINNT|WINVER)\s*=') {
+    throw 'Remove externally supplied Windows API version overrides from CL/_CL_'
+}
 $env:PATH = "$qt/bin;$deps/bin;$Work/jom;$env:PATH"
 $jobs = [Math]::Max(1, [Math]::Min(4, [Environment]::ProcessorCount))
 $configure = @(
@@ -171,7 +176,7 @@ Copy-Item "$PSScriptRoot/x64-win7.cmake" "$stage/x64-win7.cmake"
 Copy-Item "$PSScriptRoot/build.ps1" "$stage/build.ps1"
 Copy-Item "$PSScriptRoot/smoke.ps1" "$stage/smoke.ps1"
 Copy-Item "$PSScriptRoot/smoke" "$stage/smoke" -Recurse
-Set-Content "$stage/toolchain.txt" "VCToolsVersion=$env:VCToolsVersion; WindowsSDKVersion=$env:WindowsSDKVersion; architecture=x64; target=$($lock.target_windows)"
+Set-Content "$stage/toolchain.txt" "VCToolsVersion=$env:VCToolsVersion; WindowsSDKVersion=$env:WindowsSDKVersion; architecture=x64; native dependency target=$($lock.target_windows); Qt target=stock MSVC mkspec"
 # Rename the installed tree so stale absolute Qt/deps references fail the smoke test.
 $relocated = "$Work/relocated"
 Move-Item -LiteralPath $stage -Destination $relocated

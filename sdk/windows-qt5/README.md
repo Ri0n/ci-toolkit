@@ -1,8 +1,10 @@
 # Experimental native Qt 5 SDK (MSVC x64)
 
 Build on Windows using the VS 2019 (v142, 14.29) x64 toolset, via
-`windows-qt5-sdk.yml`. The Windows 7 target definitions follow the existing
-legacy PsiMedia build; running on the hosted Windows runner does **not**
+`windows-qt5-sdk.yml`. The vcpkg triplet targets Windows 7, following the existing
+legacy PsiMedia build. Qt itself uses the stock MSVC mkspec and its runtime
+Windows version checks rather than forcing Win7 preprocessor definitions on
+modern Windows SDK headers. Running on the hosted Windows runner does **not**
 establish Windows 7 compatibility. A real Windows 7 integration run is still
 required before switching any product's release packaging.
 

@@ -25,10 +25,25 @@ jobs:
         with:
           arch: x64
           toolset: '14.29'
+      - name: Restore vcpkg binary cache
+        id: vcpkg-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/qt5-vcpkg-binary
+          key: qt5-vcpkg-windows2022-v142-x64-${{ hashFiles('sdk/windows-qt5/sources.lock.json', 'sdk/windows-qt5/x64-win7.cmake') }}
       - name: Build and test native SDK
         shell: pwsh
         run: |
+          $cache = Join-Path $env:RUNNER_TEMP 'qt5-vcpkg-binary'
+          New-Item -ItemType Directory -Force -Path $cache | Out-Null
+          $env:VCPKG_BINARY_SOURCES = "clear;files,$cache,readwrite"
           ./sdk/windows-qt5/build.ps1 -Work "$env:RUNNER_TEMP/qt5sdk" -Output "$env:RUNNER_TEMP/qt5-sdk-artifacts"
+      - name: Save vcpkg binary cache (also after a Qt build failure)
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/qt5-vcpkg-binary
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
       - name: Upload verified SDK archive
         uses: actions/upload-artifact@v4
         with:
