@@ -1,5 +1,5 @@
 name: Set up Qt Windows cross-compilation image
-description: Build or restore the MinGW-w64 x86_64 Qt image on an x86_64 Linux runner
+description: Pull a pinned MinGW-w64 x86_64 Qt SDK or build and restore it on Linux
 inputs:
   qt-version:
     description: Exact target and host Qt version
@@ -19,15 +19,66 @@ inputs:
   image:
     description: Tag for the locally loaded Docker image
     default: ci-toolkit-windows-cross-qt6:local
+  image-ref:
+    description: Optional immutable registry reference (sha256 digest)
+    default: ''
 outputs:
   image:
     description: Tag of the locally loaded Docker image
     value: ${{ inputs.image }}
+  cache-key:
+    description: SDK configuration identity for persistent compiler caches
+    value: ${{ steps.configuration.outputs.cache-key }}
+  qt-version:
+    description: Validated Qt version
+    value: ${{ steps.configuration.outputs.qt-version }}
+  source-sha:
+    description: SHA256 of the official Qt source archive
+    value: ${{ steps.configuration.outputs.source-sha }}
+  target-modules:
+    description: Normalized requested target submodules
+    value: ${{ steps.configuration.outputs.target-modules }}
+  host-modules:
+    description: Normalized additional host modules
+    value: ${{ steps.configuration.outputs.host-modules }}
+  recipe:
+    description: SHA256 of the Windows SDK recipe
+    value: ${{ steps.configuration.outputs.recipe }}
+  configuration:
+    description: Configuration identity for published SDK tags
+    value: ${{ steps.configuration.outputs.configuration }}
 runs:
   using: composite
   steps:
+    - name: Resolve image configuration
+      id: configuration
+      shell: bash
+      env:
+        QT_VERSION: ${{ inputs.qt-version }}
+        QT_SOURCE_SHA256: ${{ inputs.qt-source-sha256 }}
+        TARGET_MODULES: ${{ inputs.qt-submodules }}
+        HOST_MODULES: ${{ inputs.qt-host-modules }}
+        IMAGE_REF: ${{ inputs.image-ref }}
+      run: bash "${{ github.action_path }}/image-config.sh" "${{ github.action_path }}/../../docker/windows" "$QT_VERSION" "$QT_SOURCE_SHA256" "$TARGET_MODULES" "$HOST_MODULES" "$IMAGE_REF" >> "$GITHUB_OUTPUT"
+    - name: Pull and verify prebuilt SDK
+      if: inputs.image-ref != ''
+      shell: bash
+      env:
+        IMAGE_REF: ${{ inputs.image-ref }}
+        IMAGE: ${{ inputs.image }}
+        QT_VERSION: ${{ steps.configuration.outputs.qt-version }}
+        SOURCE_SHA: ${{ steps.configuration.outputs.source-sha }}
+        TARGET_MODULES: ${{ steps.configuration.outputs.target-modules }}
+        HOST_MODULES: ${{ steps.configuration.outputs.host-modules }}
+        RECIPE: ${{ steps.configuration.outputs.recipe }}
+      run: |
+        docker pull --platform linux/amd64 "$IMAGE_REF"
+        bash "${{ github.action_path }}/verify-image.sh" "$IMAGE_REF" "$QT_VERSION" "$SOURCE_SHA" "$TARGET_MODULES" "$HOST_MODULES" "$RECIPE"
+        docker tag "$IMAGE_REF" "$IMAGE"
     - uses: docker/setup-buildx-action@v3
+      if: inputs.image-ref == ''
     - uses: docker/build-push-action@v6
+      if: inputs.image-ref == ''
       with:
         context: ${{ github.action_path }}/../../docker/windows
         platforms: linux/amd64
@@ -39,5 +90,24 @@ runs:
           QT_SUBMODULES=${{ inputs.qt-submodules }}
           QT_HOST_MODULES=${{ inputs.qt-host-modules }}
           QT_BUILD_JOBS=${{ inputs.jobs }}
+        labels: |
+          org.opencontainers.image.source=https://github.com/Ri0n/ci-toolkit
+          org.opencontainers.image.description=Qt Windows x86_64 MinGW cross-compilation SDK
+          io.github.rion.ci-toolkit.windows-cross.qt-version=${{ steps.configuration.outputs.qt-version }}
+          io.github.rion.ci-toolkit.windows-cross.qt-source-sha256=${{ steps.configuration.outputs.source-sha }}
+          io.github.rion.ci-toolkit.windows-cross.qt-submodules=${{ steps.configuration.outputs.target-modules }}
+          io.github.rion.ci-toolkit.windows-cross.qt-host-modules=${{ steps.configuration.outputs.host-modules }}
+          io.github.rion.ci-toolkit.windows-cross.recipe=${{ steps.configuration.outputs.recipe }}
         cache-from: type=gha,scope=windows-cross-qt${{ inputs.qt-version }}
         cache-to: type=gha,mode=max,ignore-error=true,scope=windows-cross-qt${{ inputs.qt-version }}
+    - name: Verify locally built SDK
+      if: inputs.image-ref == ''
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        QT_VERSION: ${{ steps.configuration.outputs.qt-version }}
+        SOURCE_SHA: ${{ steps.configuration.outputs.source-sha }}
+        TARGET_MODULES: ${{ steps.configuration.outputs.target-modules }}
+        HOST_MODULES: ${{ steps.configuration.outputs.host-modules }}
+        RECIPE: ${{ steps.configuration.outputs.recipe }}
+      run: bash "${{ github.action_path }}/verify-image.sh" "$IMAGE" "$QT_VERSION" "$SOURCE_SHA" "$TARGET_MODULES" "$HOST_MODULES" "$RECIPE"

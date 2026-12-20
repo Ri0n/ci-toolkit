@@ -24,20 +24,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Validate cross-configuration driver
-        run: bash tests/windows/configure.sh
+      - name: Validate cross-configuration driver and image configuration
+        run: |
+          bash tests/windows/configure.sh
+          bash tests/windows/image-config.sh
       - uses: ./actions/setup-windows-cross
         id: image
-      - name: Link a Windows Qt consumer and check PE architecture
+      - name: Link an offline Win64 Qt smoke consumer
         env:
           IMAGE: ${{ steps.image.outputs.image }}
-        run: |
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -e WINDOWS_SOURCE_DIR=/src/tests/windows \
-            -v "$PWD:/src" -w /src "$IMAGE" bash -euc '
-              bash /opt/ci-toolkit/windows/configure.sh
-              cmake --build build-windows-x86_64 --parallel 4
-              exe=build-windows-x86_64/windows_smoke.exe
-              x86_64-w64-mingw32-objdump -f "$exe" | grep -F "file format pei-x86-64"
-              x86_64-w64-mingw32-objdump -p "$exe" | grep -F "DLL Name: Qt6Core.dll"
-            '
+        run: bash tests/windows/smoke-image.sh "$IMAGE"

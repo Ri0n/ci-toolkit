@@ -1,0 +1,91 @@
+name: Publish authorized Windows cross-compilation SDK
+on:
+  create:
+  workflow_dispatch:
+    inputs:
+      publication-authorized:
+        description: Confirm authorized SDK publication to GHCR (visibility is managed separately)
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: publish-windows-cross
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: >-
+      github.actor == github.repository_owner &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publication-authorized) ||
+       (github.event_name == 'create' && github.event.ref_type == 'branch' && startsWith(github.ref, 'refs/heads/release/windows-cross-qt6-')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require the authorized main revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == create ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^release/windows-cross-qt6-[0-9]+\.[0-9]+\.[0-9]+-r[1-9][0-9]*$ ]]
+            test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+          fi
+      - name: Validate configuration and image labels
+        run: |
+          bash tests/windows/configure.sh
+          bash tests/windows/image-config.sh
+      - uses: ./actions/setup-windows-cross
+        id: image
+      - name: Link an offline Win64 Qt smoke consumer
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: bash tests/windows/smoke-image.sh "$IMAGE"
+      - name: Authenticate to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the tested SDK and record immutable reference
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          QT_VERSION: ${{ steps.image.outputs.qt-version }}
+          SOURCE_SHA: ${{ steps.image.outputs.source-sha }}
+          TARGET_MODULES: ${{ steps.image.outputs.target-modules }}
+          HOST_MODULES: ${{ steps.image.outputs.host-modules }}
+          RECIPE: ${{ steps.image.outputs.recipe }}
+          CONFIGURATION: ${{ steps.image.outputs.configuration }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == create ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^release/windows-cross-qt6-${QT_VERSION//./\\.}-r[1-9][0-9]*$ ]]
+          fi
+          repository="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ci-toolkit-windows-cross-qt6"
+          tag="$repository:qt$QT_VERSION-$CONFIGURATION-${GITHUB_SHA:0:12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker tag "$IMAGE" "$tag"
+          docker push "$tag" | tee "$RUNNER_TEMP/windows-cross-push.log"
+          digest=$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\) size:.*/\1/p' "$RUNNER_TEMP/windows-cross-push.log" | tail -n1)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          ref="$repository@$digest"
+          docker pull --platform linux/amd64 "$ref"
+          bash actions/setup-windows-cross/verify-image.sh "$ref" "$QT_VERSION" "$SOURCE_SHA" "$TARGET_MODULES" "$HOST_MODULES" "$RECIPE"
+          {
+            echo '### Validated immutable Windows cross-compilation SDK'
+            echo
+            echo "\`$ref\`"
+            echo
+            echo "Pin setup-windows-cross to \`$GITHUB_SHA\` and pass this digest as image-ref."
+            echo "Qt source SHA256: \`$SOURCE_SHA\`; recipe SHA256: \`$RECIPE\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "$ref" > "$RUNNER_TEMP/image-ref.txt"
+      - name: Retain the validated digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-cross-image-ref
+          path: ${{ runner.temp }}/image-ref.txt
+          if-no-files-found: error
