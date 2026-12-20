@@ -1,0 +1,142 @@
+name: Publish authorized Windows FFmpeg SDK
+on:
+  create:
+  workflow_dispatch:
+    inputs:
+      publication-authorized:
+        description: Confirm authorized SDK publication to GHCR (visibility is managed separately)
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+  actions: read
+  packages: write
+concurrency:
+  group: publish-windows-multimedia
+  cancel-in-progress: false
+env:
+  BASE_IMAGE: ghcr.io/ri0n/ci-toolkit-windows-cross-qt6@sha256:64f6089f4c9d3dcc46c007e83d91333c0cabbcf27354a15f0bbb0a36b26d205d
+  IMAGE: windows-cross-multimedia:publish
+jobs:
+  publish:
+    if: >-
+      github.actor == github.repository_owner &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publication-authorized) ||
+       (github.event_name == 'create' && github.event.ref_type == 'branch' && startsWith(github.ref, 'refs/heads/release/windows-multimedia-qt6-')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the authorized main revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == create ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^release/windows-multimedia-qt6-6\.12\.1-ffmpeg9\.0\.3-r[1-9][0-9]*$ ]]
+            test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+          fi
+      - name: Require successful main runtime smoke and cache
+        id: verified
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A documentation/publisher-only commit does not change the SDK recipe.
+          # Wait for the latest revision of that recipe on main, not an unrelated PR run.
+          recipe_sha=$(git log -1 --format=%H -- docker/windows-multimedia tests/windows-multimedia tests/windows .github/workflows/windows-multimedia.yml)
+          run_id=""
+          for i in {1..30}; do
+            run_id=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/windows-multimedia.yml/runs" \
+              -f branch=main -f event=push -f head_sha="$recipe_sha" \
+              --jq '.workflow_runs[0].id // empty')
+            [[ -n "$run_id" ]] && break
+            sleep 10
+          done
+          [[ -n "$run_id" ]] || { echo "No main Multimedia smoke for $recipe_sha" >&2; exit 1; }
+          echo "Waiting for verified main run $run_id ($recipe_sha)"
+          for i in {1..240}; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.status + "/" + (.conclusion // "")')
+            if [[ "$state" == completed/* ]]; then
+              [[ "$state" == completed/success ]] || { echo "Main smoke failed: $state" >&2; exit 1; }
+              echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "Timed out waiting for verified main SDK" >&2
+          exit 1
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Load the verified overlay using the main build cache
+        uses: docker/build-push-action@v6
+        with:
+          context: docker/windows-multimedia
+          platforms: linux/amd64
+          target: multimedia
+          load: true
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            BASE_IMAGE=${{ env.BASE_IMAGE }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/Ri0n/ci-toolkit
+            org.opencontainers.image.revision=${{ github.sha }}
+            io.github.rion.ci-toolkit.windows-cross.multimedia-base-image=${{ env.BASE_IMAGE }}
+          cache-from: |
+            type=gha,scope=windows-ffmpeg9-mingw
+            type=gha,scope=windows-multimedia-qt6.12.1-ffmpeg9
+      - name: Link an offline Win64 Qt consumer before publishing
+        run: bash tests/windows/smoke-image.sh "$IMAGE"
+      - name: Match the runtime DLLs that were actually tested on Windows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_RUN: ${{ steps.verified.outputs.run-id }}
+        run: |
+          set -euo pipefail
+          gh run download "$VERIFIED_RUN" --repo "$GITHUB_REPOSITORY" --name ffmpeg-smoke --dir "$RUNNER_TEMP/verified-ffmpeg"
+          bash tests/windows-multimedia/prepare-smoke.sh "$IMAGE" "$RUNNER_TEMP/republished-ffmpeg"
+          dll_hashes() {
+            (cd "$1" && find . -type f -iname '*.dll' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
+          }
+          dll_hashes "$RUNNER_TEMP/verified-ffmpeg" > "$RUNNER_TEMP/verified-dlls.sha256"
+          dll_hashes "$RUNNER_TEMP/republished-ffmpeg" > "$RUNNER_TEMP/republished-dlls.sha256"
+          test -s "$RUNNER_TEMP/verified-dlls.sha256"
+          diff -u "$RUNNER_TEMP/verified-dlls.sha256" "$RUNNER_TEMP/republished-dlls.sha256"
+      - name: Publish the tested image and record its immutable reference
+        run: |
+          set -euo pipefail
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" = linux/amd64
+          test "$(docker image inspect --format '{{index .Config.Labels "io.github.rion.ci-toolkit.windows-cross.multimedia-ffmpeg-version"}}' "$IMAGE")" = 9.0.3
+          test "$(docker image inspect --format '{{index .Config.Labels "io.github.rion.ci-toolkit.windows-cross.qt-version"}}' "$IMAGE")" = 6.12.1
+          id=$(docker image inspect --format '{{.Id}}' "$IMAGE")
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ci-toolkit-windows-cross-multimedia-qt6"
+          tag="$registry:qt6.12.1-ffmpeg9.0.3-${GITHUB_SHA:0:12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker tag "$IMAGE" "$tag"
+          docker push "$tag" | tee "$RUNNER_TEMP/multimedia-push.log"
+          digest=$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\) size:.*/\1/p' "$RUNNER_TEMP/multimedia-push.log" | tail -n1)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          ref="$registry@$digest"
+          docker pull --platform linux/amd64 "$ref"
+          test "$(docker image inspect --format '{{.Id}}' "$ref")" = "$id"
+          printf '%s\n' "$ref" > "$RUNNER_TEMP/image-ref.txt"
+          {
+            echo '### Verified Windows Qt Multimedia SDK with FFmpeg'
+            echo
+            echo "$ref"
+            echo
+            echo "Base SDK: $BASE_IMAGE"
+            echo "Toolkit commit: $GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-multimedia-image-ref
+          path: ${{ runner.temp }}/image-ref.txt
+          if-no-files-found: error
