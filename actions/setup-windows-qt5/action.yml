@@ -1,0 +1,37 @@
+name: Set up native Qt 5 Windows SDK
+description: Select MSVC v142 x64 and extract a checksum-pinned prebuilt Qt 5 SDK on Windows
+inputs:
+  archive-url:
+    description: HTTPS URL of the exact SDK ZIP
+    required: true
+  sha256:
+    description: SHA-256 digest of the exact SDK ZIP (not the outer Actions artifact)
+    required: true
+outputs:
+  qt-root:
+    description: Absolute path to the Qt SDK prefix
+    value: ${{ steps.install.outputs.qt-root }}
+  deps-root:
+    description: Absolute path to the native dependency SDK prefix
+    value: ${{ steps.install.outputs.deps-root }}
+runs:
+  using: composite
+  steps:
+    - name: Select MSVC v142 x64
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: x64
+        toolset: '14.29'
+    - name: Restore SDK download cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/ci-toolkit-qt5-download
+        key: ci-toolkit-qt5-msvc142-${{ inputs.sha256 }}
+    - name: Install and verify exact SDK
+      id: install
+      shell: pwsh
+      env:
+        SDK_ARCHIVE_URL: ${{ inputs.archive-url }}
+        SDK_SHA256: ${{ inputs.sha256 }}
+      run: |
+        & "${{ github.action_path }}/install.ps1" -Url $env:SDK_ARCHIVE_URL -Sha256 $env:SDK_SHA256

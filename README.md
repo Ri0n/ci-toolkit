@@ -93,6 +93,18 @@ Mount `steps.gst.outputs.framework` read-only at `/Library/Frameworks/GStreamer.
 
 Outside GitHub Actions, use `bash actions/prepare-macos-gstreamer/prepare.sh VERSION RUNTIME_SHA256 DEVEL_SHA256 FRAMEWORK_DIR DOWNLOAD_DIR core|full` with Python 3, curl, sha256sum and bsdtar installed. The framework destination must not already exist.
 
+## Native Qt 5 SDK for Windows (experimental)
+
+The Windows Qt 5 SDK is built and tested separately under `sdk/windows-qt5`.
+For consumers with a published SDK ZIP and its exact SHA-256, use
+`actions/setup-windows-qt5` with `archive-url` and `sha256` inputs. It selects
+the MSVC v142 x64 compiler, verifies the ZIP even on cache hits, extracts both
+prefixes, and checks Qt's relocated prefix and native architecture. It exports
+`QT_ROOT_DIR`, `OPENSSL_ROOT_DIR`, `ZLIB_ROOT` and both runtime bin directories.
+The `qt-root` and `deps-root` outputs can be passed explicitly to CMake.
+The caller owns the archive URL and checksum. The SDK is not MinGW ABI
+compatible and Windows 7 runtime compatibility must be verified separately.
+
 ## Windows cross-compilation (experimental)
 
 The `windows-cross-qt6` image targets x86_64 Windows with MinGW-w64 (GCC, POSIX threads). It builds the matching Windows Qt from verified official source, using the Linux Qt tools of the same version. It includes CMake, Ninja, ccache, NSIS, the cross compiler/linker/resource tools, Qt Core/GUI/Widgets, Quick, Svg, WebSockets, Multimedia, Qt Tools, Core5Compat and image formats. The first image build is expensive; subsequent builds can reuse the resulting SDK. This is not an MSVC-compatible SDK. ActiveQt is excluded: its Windows-only host tool `idc` cannot be supplied by the Linux Qt host SDK. No Wine runtime test or FFmpeg multimedia backend is included in this initial version.
