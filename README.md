@@ -111,7 +111,7 @@ compatible and Windows 7 runtime compatibility must be verified separately.
 
 ## Windows cross-compilation (experimental)
 
-The `windows-cross-qt6` image targets x86_64 Windows with MinGW-w64 (GCC, POSIX threads). It builds the matching Windows Qt from verified official source, using the Linux Qt tools of the same version. It includes CMake, Ninja, ccache, NSIS, the cross compiler/linker/resource tools, Qt Core/GUI/Widgets, Quick, Svg, WebSockets, Multimedia, Qt Tools, Core5Compat and image formats. The first image build is expensive; subsequent builds can reuse the resulting SDK. This is not an MSVC-compatible SDK. ActiveQt is excluded: its Windows-only host tool `idc` cannot be supplied by the Linux Qt host SDK. No Wine runtime test or FFmpeg multimedia backend is included in this initial version.
+The `windows-cross-qt6` image targets x86_64 Windows with MinGW-w64 (GCC, POSIX threads). It builds the matching Windows Qt from verified official source, using the Linux Qt tools of the same version. It includes CMake, Ninja, ccache, NSIS, the cross compiler/linker/resource tools, Qt Core/GUI/Widgets, Quick, Svg, WebSockets, Multimedia, Qt Tools, Core5Compat and image formats. The first image build is expensive; subsequent builds can reuse the resulting SDK. This is not an MSVC-compatible SDK. ActiveQt is excluded: its Windows-only host tool `idc` cannot be supplied by the Linux Qt host SDK. The base image does not include FFmpeg; an optional Multimedia overlay is described below.
 
 ```sh
 docker build -t windows-cross-qt6:6.12.1 docker/windows
@@ -140,3 +140,15 @@ The osxcross recipe, toolchain, and Mach-O audit are adapted from [MatterLeast P
 The version actions and tests are adapted from [MatterLeast PR #671](https://github.com/Ri0n/matterleast/pull/671). The original GPL-3.0 license text is retained in [COPYING](COPYING).
 
 The Linux GStreamer SDK extractor is adapted from [PsiMedia PR #36](https://github.com/psi-im/psimedia/pull/36).
+
+### FFmpeg-enabled Windows SDK overlay (experimental)
+
+`docker/windows-multimedia` extends the immutable published Qt 6.12.1 MinGW SDK, rather than recompiling Qt from scratch. It builds shared FFmpeg 9.0.3 libraries from the checksum- and release-signature-verified source, then builds only the separately downloaded, checksum-verified Qt Multimedia 6.12.1 module with the matching Linux host tools. FFmpeg is selected as the default backend. The overlay verifies that the original Core, Gui, Widgets, WebSockets and Qml DLLs are unchanged and that the FFmpeg multimedia plugin imports the correct Windows DLLs.
+
+```sh
+base='ghcr.io/ri0n/ci-toolkit-windows-cross-qt6@sha256:64f6089f4c9d3dcc46c007e83d91333c0cabbcf27354a15f0bbb0a36b26d205d'
+docker build --build-arg BASE_IMAGE="$base" -t windows-cross-multimedia:6.12.1 docker/windows-multimedia
+bash tests/windows/smoke-image.sh windows-cross-multimedia:6.12.1
+```
+
+The overlay deliberately avoids GPL, nonfree and host-detected external codec libraries. It enables Windows-native hardware acceleration and TLS support; additional optional codecs may require explicitly pinned dependency SDKs. FFmpeg runtime DLLs are copied to the target Qt `bin` directory for consumers' normal deployment. Source identity, build configuration and license files are recorded in the SDK. The `windows-multimedia.yml` workflow builds the overlay, links an offline Win64 consumer, then runs a synthetic audio decoding probe using only the FFmpeg multimedia plugin on a Windows runner. It does not alter or republish the base image. Review redistribution requirements and publish a verified overlay using a distinct immutable digest after authorization.

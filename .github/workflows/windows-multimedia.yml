@@ -1,0 +1,74 @@
+name: Windows cross SDK — FFmpeg and Qt Multimedia
+on:
+  pull_request:
+    paths:
+      - 'docker/windows-multimedia/**'
+      - 'tests/windows-multimedia/**'
+      - '.github/workflows/windows-multimedia.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docker/windows-multimedia/**'
+      - 'tests/windows-multimedia/**'
+      - '.github/workflows/windows-multimedia.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: windows-multimedia-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+env:
+  BASE_IMAGE: ghcr.io/ri0n/ci-toolkit-windows-cross-qt6@sha256:64f6089f4c9d3dcc46c007e83d91333c0cabbcf27354a15f0bbb0a36b26d205d
+  IMAGE: windows-cross-multimedia:test
+jobs:
+  build-and-link:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Build only FFmpeg and Qt Multimedia
+        uses: docker/build-push-action@v6
+        with:
+          context: docker/windows-multimedia
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            BASE_IMAGE=${{ env.BASE_IMAGE }}
+          cache-from: type=gha,scope=windows-multimedia-qt6.12.1-ffmpeg9
+          cache-to: type=gha,mode=max,ignore-error=true,scope=windows-multimedia-qt6.12.1-ffmpeg9
+      - name: Link offline consumer against the upgraded SDK
+        run: bash tests/windows/smoke-image.sh "$IMAGE"
+      - name: Prepare FFmpeg decoder test for Windows
+        run: bash tests/windows-multimedia/prepare-smoke.sh "$IMAGE" "$RUNNER_TEMP/ffmpeg-smoke"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ffmpeg-smoke
+          path: ${{ runner.temp }}/ffmpeg-smoke/
+          if-no-files-found: error
+  decode-on-windows:
+    needs: build-and-link
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ffmpeg-smoke
+          path: ffmpeg-smoke
+      - name: Decode using the actual MinGW FFmpeg backend
+        shell: pwsh
+        run: |
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:QT_MEDIA_BACKEND = "ffmpeg"
+          $env:QT_DEBUG_PLUGINS = "1"
+          & ./ffmpeg-smoke/ffmpeg_smoke.exe
+          if ($LASTEXITCODE -ne 0) { throw "FFmpeg runtime smoke failed: $LASTEXITCODE" }
