@@ -20,10 +20,10 @@ if ($LASTEXITCODE -ne 0) { throw 'lrelease failed' }
 foreach ($file in @('qmake.exe','moc.exe','uic.exe','rcc.exe','windeployqt.exe','Qt5Core.dll','Qt5Network.dll','Qt5Widgets.dll','Qt5Svg.dll','Qt5Multimedia.dll','Qt5WinExtras.dll')) {
     if (-not (Test-Path "$qt/bin/$file")) { throw "Missing $file" }
 }
-foreach ($pattern in @('libcrypto*.dll','libssl*.dll')) {
+foreach ($pattern in @('libcrypto*.dll','libssl*.dll','libz.dll')) {
     if (-not (Get-ChildItem "$deps/bin" -File -Filter $pattern)) { throw "Missing $pattern" }
 }
-foreach ($pattern in @('*hunspell*.lib','*minizip*.lib','*srtp*.lib','zlib*.lib')) {
+foreach ($pattern in @('*hunspell*.lib','*minizip*.lib','*srtp*.lib','libz.lib')) {
     if (-not (Get-ChildItem "$deps/lib" -File -Filter $pattern)) { throw "Missing $pattern" }
 }
 if (-not (Test-Path "$qt/plugins/platforms/qwindows.dll")) { throw 'Windows platform plugin missing' }

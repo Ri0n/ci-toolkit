@@ -120,6 +120,10 @@ $ports = @($lock.vcpkg.ports | ForEach-Object { "$($_):x64-win7" })
 Invoke-Checked "$vcpkg/vcpkg.exe" (@('install',"--overlay-triplets=$PSScriptRoot",'--host-triplet=x64-windows') + $ports)
 $installed = "$vcpkg/installed/x64-win7"
 Copy-Item -LiteralPath $installed -Destination $deps -Recurse
+# zlib 1.4 uses libz on MSVC; check the native SDK before the long Qt build.
+foreach ($file in @('lib/libz.lib','bin/libz.dll','include/zlib.h')) {
+    if (-not (Test-Path -LiteralPath "$deps/$file" -PathType Leaf)) { throw "Missing pinned zlib SDK file: $file" }
+}
 $portList = (& "$vcpkg/vcpkg.exe" list | Out-String)
 if ($LASTEXITCODE -ne 0) { throw 'vcpkg list failed' }
 Set-Content "$stage/vcpkg-packages.txt" $portList
