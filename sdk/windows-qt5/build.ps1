@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $Work,
-    [Parameter(Mandatory)][string] $Output
+    [Parameter(Mandatory)][string] $InstallStage
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -10,16 +10,20 @@ $lock = Get-Content "$PSScriptRoot/sources.lock.json" -Raw | ConvertFrom-Json
 if ($env:VCToolsVersion -notlike "$($lock.toolset).*" -or $env:VSCMD_ARG_TGT_ARCH -ne 'x64') {
     throw "Expected x64 MSVC $($lock.toolset), got $env:VCToolsVersion / $env:VSCMD_ARG_TGT_ARCH"
 }
-if (Test-Path $Work) { throw "Work directory must not exist: $Work" }
 $Work = [IO.Path]::GetFullPath($Work)
-$Output = [IO.Path]::GetFullPath($Output)
+$InstallStage = [IO.Path]::GetFullPath($InstallStage)
+if (Test-Path $Work) { throw "Work directory must not exist: $Work" }
+if (Test-Path $InstallStage) { throw "Stage directory must not exist: $InstallStage" }
+if ($InstallStage.StartsWith($Work.TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Stage must be outside Work'
+}
 $src = "$Work/src"
 $build = "$Work/build"
 $stage = "$Work/stage"
 $qt = "$stage/qt"
 $deps = "$stage/deps"
 $downloads = "$Work/downloads"
-New-Item -ItemType Directory -Force -Path $src,$build,$qt,$downloads,$Output | Out-Null
+New-Item -ItemType Directory -Force -Path $src,$build,$qt,$downloads | Out-Null
 
 function Invoke-Checked {
     param([string] $Program, [string[]] $Arguments)
@@ -178,24 +182,8 @@ Set-Content "$qt/bin/qt.conf" @('[Paths]', 'Prefix=..') -Encoding ascii
 Copy-Item "$PSScriptRoot/sources.lock.json" "$stage/sources.lock.json"
 Copy-Item "$PSScriptRoot/x64-win7.cmake" "$stage/x64-win7.cmake"
 Copy-Item "$PSScriptRoot/build.ps1" "$stage/build.ps1"
-Copy-Item "$PSScriptRoot/smoke.ps1" "$stage/smoke.ps1"
-Copy-Item "$PSScriptRoot/smoke" "$stage/smoke" -Recurse
 Set-Content "$stage/toolchain.txt" "VCToolsVersion=$env:VCToolsVersion; WindowsSDKVersion=$env:WindowsSDKVersion; architecture=x64; native dependency target=$($lock.target_windows); Qt target=stock MSVC mkspec"
-# Rename the installed tree so stale absolute Qt/deps references fail the smoke test.
-$relocated = "$Work/relocated"
-Move-Item -LiteralPath $stage -Destination $relocated
-$env:PATH = "$relocated/qt/bin;$relocated/deps/bin;$($env:PATH.Replace("$qt/bin;$deps/bin;",''))"
-$basename = "qt-$($lock.qt)-kde-msvc142-x64-win7-sdk"
-$zip = "$Output/$basename.zip"
-if (Test-Path $zip) { throw "Refusing to overwrite $zip" }
-Push-Location $relocated
-try { Invoke-Checked 7z.exe @('a','-tzip','-mx=5',$zip,'.\*') }
-finally { Pop-Location }
-# Smoke-test the actual ZIP, not just the staging directory.
-Remove-Item -LiteralPath $relocated -Recurse -Force
-$extracted = "$Work/extracted"
-Invoke-Checked 7z.exe @('x',$zip,"-o$extracted",'-y')
-$env:PATH = $env:PATH.Replace("$relocated/qt/bin;$relocated/deps/bin;",'')
-& "$PSScriptRoot/smoke.ps1" -Sdk $extracted -Build "$Work/smoke"
-$hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
-Set-Content "$zip.sha256" "$hash  $basename.zip" -Encoding ascii
+# Only the completed installed tree is cached. Never cache an incomplete build.
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $InstallStage) | Out-Null
+Move-Item -LiteralPath $stage -Destination $InstallStage
+Write-Host "Native SDK compilation complete: $InstallStage (not yet packaged or tested)"

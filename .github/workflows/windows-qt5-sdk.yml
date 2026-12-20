@@ -25,25 +25,91 @@ jobs:
         with:
           arch: x64
           toolset: '14.29'
+      - name: Identify exact toolchain
+        id: toolchain
+        shell: pwsh
+        run: |
+          if (-not $env:VCToolsVersion -or -not $env:WindowsSDKVersion) {
+            throw 'Could not identify the MSVC toolchain and Windows SDK'
+          }
+          "identity=$($env:VCToolsVersion)-$($env:WindowsSDKVersion.TrimEnd('\'))" >> $env:GITHUB_OUTPUT
+      - name: Restore completed SDK stage
+        id: sdk-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/qt5-sdk-stage
+          key: qt5-stage-v1-windows2022-x64-${{ steps.toolchain.outputs.identity }}-${{ hashFiles('sdk/windows-qt5/build.ps1', 'sdk/windows-qt5/sources.lock.json', 'sdk/windows-qt5/x64-win7.cmake') }}
       - name: Restore vcpkg binary cache
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
         id: vcpkg-cache
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/qt5-vcpkg-binary
           key: qt5-vcpkg-windows2022-v142-x64-${{ hashFiles('sdk/windows-qt5/sources.lock.json', 'sdk/windows-qt5/x64-win7.cmake') }}
-      - name: Build and test native SDK
+      - name: Compile native SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $cache = Join-Path $env:RUNNER_TEMP 'qt5-vcpkg-binary'
+          $stage = Join-Path $env:RUNNER_TEMP 'qt5-sdk-stage'
+          if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $cache | Out-Null
           $env:VCPKG_BINARY_SOURCES = "clear;files,$cache,readwrite"
-          ./sdk/windows-qt5/build.ps1 -Work "$env:RUNNER_TEMP/qt5sdk" -Output "$env:RUNNER_TEMP/qt5-sdk-artifacts"
+          ./sdk/windows-qt5/build.ps1 -Work "$env:RUNNER_TEMP/qt5sdk" -InstallStage $stage
+      - name: Save completed SDK stage before packaging
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/qt5-sdk-stage
+          key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
       - name: Save vcpkg binary cache (also after a Qt build failure)
-        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        if: always() && steps.vcpkg-cache.outcome == 'success' && steps.vcpkg-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/qt5-vcpkg-binary
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+      - name: Archive intermediate SDK stage
+        shell: pwsh
+        run: |
+          Push-Location "$env:RUNNER_TEMP/qt5-sdk-stage"
+          try {
+            & 7z.exe a -tzip -mx=1 "$env:RUNNER_TEMP/qt5-sdk-stage.zip" '.\*'
+            if ($LASTEXITCODE -ne 0) { throw 'Intermediate SDK archive failed' }
+          } finally { Pop-Location }
+      - name: Upload intermediate SDK stage (unverified, CI-only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: qt5-sdk-stage-unverified
+          path: ${{ runner.temp }}/qt5-sdk-stage.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+
+  package-and-test:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select MSVC v142 (x64)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+          toolset: '14.29'
+      - name: Download intermediate SDK stage
+        uses: actions/download-artifact@v4
+        with:
+          name: qt5-sdk-stage-unverified
+          path: ${{ runner.temp }}/qt5-stage-input
+      - name: Package and test native SDK
+        shell: pwsh
+        run: |
+          & 7z.exe x "$env:RUNNER_TEMP/qt5-stage-input/qt5-sdk-stage.zip" "-o$env:RUNNER_TEMP/qt5-sdk-stage" -y
+          if ($LASTEXITCODE -ne 0) { throw 'Intermediate SDK extraction failed' }
+          ./sdk/windows-qt5/package.ps1 -Stage "$env:RUNNER_TEMP/qt5-sdk-stage" -Work "$env:RUNNER_TEMP/qt5-package" -Output "$env:RUNNER_TEMP/qt5-sdk-artifacts"
       - name: Upload verified SDK archive
         uses: actions/upload-artifact@v4
         with:

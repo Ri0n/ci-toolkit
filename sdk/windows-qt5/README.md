@@ -17,10 +17,16 @@ QtTranslations, as well as the pinned vcpkg OpenSSL, zlib, hunspell, minizip and
 libsrtp dependency tree. The SDK is generic: QCA, Iris, JDNS, PsiMedia,
 plugins and product-specific dependencies remain independently versioned.
 
-The native workflow tests the ZIP extracted into a different location with CMake, Qt's Windows
+The native workflow caches only the completed installed SDK, keyed by the build script,
+source lock, vcpkg triplet, and selected MSVC/Windows SDK versions. The build job
+passes an explicitly unverified, short-lived intermediate archive to the packaging
+job on a separate Windows runner. Changes to packaging or smoke tests do not invalidate
+the build cache; rerunning only a failed packaging job reuses the intermediate artifact.
+The packaging job tests the final ZIP extracted into a different location with CMake, Qt's Windows
 platform plugin, Qt SVG, SQLite and the linked OpenSSL 3 backend, and checks
-the presence of the common native libraries. It publishes only a CI artifact
-containing the ZIP and its SHA-256 file; it does not create/update a release.
+the presence of the common native libraries. Only a successful packaging job uploads the verified SDK artifact
+containing the ZIP and its SHA-256 file; the intermediate artifact is not suitable for
+consumption. The workflow does not create/update a release.
 The ZIP contains the Qt and native dependency prefixes (`qt/` and `deps/`),
 source lock, Qt licenses, vcpkg package list and build configuration. Additional
 product-level compatibility testing and corresponding-source distribution
@@ -29,7 +35,8 @@ must be completed before publishing or consuming it in a release.
 To reproduce in an x64 v142 developer shell, use a new, short work directory:
 
 ```powershell
-./sdk/windows-qt5/build.ps1 -Work C:/qt5sdk -Output C:/qt5sdk-artifacts
+./sdk/windows-qt5/build.ps1 -Work C:/qt5sdk -InstallStage C:/qt5sdk-stage
+./sdk/windows-qt5/package.ps1 -Stage C:/qt5sdk-stage -Work C:/qt5sdk-package -Output C:/qt5sdk-artifacts
 ```
 
 A consumer must use the same MSVC-compatible ABI; this SDK is **not**
