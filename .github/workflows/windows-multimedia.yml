@@ -35,16 +35,32 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - uses: docker/setup-buildx-action@v3
-      - name: Build only FFmpeg and Qt Multimedia
+      # Export the dependency layer before Qt Multimedia so a later failure
+      # does not force FFmpeg to be built again on a fresh runner.
+      - name: Build and cache FFmpeg
         uses: docker/build-push-action@v6
         with:
           context: docker/windows-multimedia
           platforms: linux/amd64
+          target: ffmpeg
+          outputs: type=cacheonly
+          build-args: |
+            BASE_IMAGE=${{ env.BASE_IMAGE }}
+          cache-from: type=gha,scope=windows-ffmpeg9-mingw
+          cache-to: type=gha,mode=max,ignore-error=true,scope=windows-ffmpeg9-mingw
+      - name: Rebuild only Qt Multimedia
+        uses: docker/build-push-action@v6
+        with:
+          context: docker/windows-multimedia
+          platforms: linux/amd64
+          target: multimedia
           load: true
           tags: ${{ env.IMAGE }}
           build-args: |
             BASE_IMAGE=${{ env.BASE_IMAGE }}
-          cache-from: type=gha,scope=windows-multimedia-qt6.12.1-ffmpeg9
+          cache-from: |
+            type=gha,scope=windows-ffmpeg9-mingw
+            type=gha,scope=windows-multimedia-qt6.12.1-ffmpeg9
           cache-to: type=gha,mode=max,ignore-error=true,scope=windows-multimedia-qt6.12.1-ffmpeg9
       - name: Link offline consumer against the upgraded SDK
         run: bash tests/windows/smoke-image.sh "$IMAGE"

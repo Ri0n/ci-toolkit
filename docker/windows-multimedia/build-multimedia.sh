@@ -22,6 +22,12 @@ curl -fsSL --retry 3 "$base" -o "$archive"
 echo "$sha  $archive" | sha256sum -c -
 mkdir src build
 tar -xJf "$archive" -C src --strip-components=1
+# Qt's Windows FFmpeg plugin uses the MSVC spelling Dwmapi. Windows
+# accepts either case, but the Linux MinGW linker needs libdwmapi.a.
+plugin_cmake="$work/src/src/plugins/multimedia/ffmpeg/CMakeLists.txt"
+test -f "$(x86_64-w64-mingw32-g++-posix -print-file-name=libdwmapi.a)"
+sed -i 's/^\([[:space:]]*\)Dwmapi\([[:space:]]*\)$/\1dwmapi\2/' "$plugin_cmake"
+grep -Eq '^[[:space:]]*dwmapi[[:space:]]*$' "$plugin_cmake"
 export WINDOWS_SOURCE_DIR="$work/src" WINDOWS_BUILD_DIR="$work/build" WINDOWS_EXTRA_ROOTS="$ffmpeg"
 # The installed target Qt already provides BuildInternals and matches the Linux
 # host tools. CMake configures only the extracted module, not the Qt superbuild.
