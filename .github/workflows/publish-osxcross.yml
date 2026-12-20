@@ -1,0 +1,76 @@
+name: Publish authorized macOS cross-compilation image
+on:
+  workflow_dispatch:
+    inputs:
+      qt-version:
+        description: Exact Qt version
+        type: string
+        default: '6.12.1'
+        required: true
+      qt-modules:
+        description: Exact optional module list (matching consumer)
+        type: string
+        default: 'qtmultimedia qtwebsockets'
+      redistribution-reviewed:
+        description: Confirm the SDK and Qt redistribution terms have been reviewed and permit this publication
+        type: boolean
+        default: false
+        required: true
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.redistribution-reviewed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate configuration and image labels
+        run: bash tests/osxcross/image-config.sh
+      - uses: ./actions/setup-osxcross
+        id: image
+        with:
+          qt-version: ${{ inputs.qt-version }}
+          qt-modules: ${{ inputs.qt-modules }}
+      - name: Build and link Qt smoke consumers for both architectures
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: bash tests/osxcross/smoke-image.sh core
+      - name: Deploy and sign Qt Quick smoke bundle for both architectures
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: bash tests/osxcross/smoke-image.sh bundle
+      - name: Authenticate to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the tested image and record immutable reference
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          QT_VERSION: ${{ inputs.qt-version }}
+          MODULES: ${{ steps.image.outputs.modules }}
+          RECIPE: ${{ steps.image.outputs.recipe }}
+        run: |
+          set -euo pipefail
+          repository="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ci-toolkit-osxcross"
+          module_key=$(printf '%s' "$MODULES" | sha256sum | cut -c1-16)
+          tag="$repository:qt$QT_VERSION-$module_key-${GITHUB_SHA:0:12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker tag "$IMAGE" "$tag"
+          docker push "$tag" | tee "$RUNNER_TEMP/osxcross-push.log"
+          digest=$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\) size:.*/\1/p' "$RUNNER_TEMP/osxcross-push.log" | tail -n1)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          ref="$repository@$digest"
+          docker pull --platform linux/amd64 "$ref"
+          bash actions/setup-osxcross/verify-image.sh "$ref" "$QT_VERSION" "$MODULES" "$RECIPE"
+          {
+            echo "### Validated immutable osxcross image"
+            echo
+            echo "\`$ref\`"
+            echo
+            echo "Pin setup-osxcross to commit \`$GITHUB_SHA\` and use the above digest as image-ref."
+          } >> "$GITHUB_STEP_SUMMARY"
