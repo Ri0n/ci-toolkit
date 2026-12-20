@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22)
+project(WindowsFFmpegSmoke LANGUAGES CXX)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Multimedia)
+add_executable(ffmpeg_smoke main.cpp)
+target_link_libraries(ffmpeg_smoke PRIVATE Qt6::Core Qt6::Gui Qt6::Multimedia)
