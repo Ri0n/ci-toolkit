@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "tag": "windows-qt5-sdk-5.15.19-kde-msvc142-x64-r1",
+  "build_sha": "26b8f34499c1574b874c58c4b0c92d03f2d7189c",
+  "run_id": 50561536674,
+  "artifact_id": 17340740583,
+  "artifact_name": "qt-5.15.19-kde-msvc142-x64-win7-sdk",
+  "artifact_sha256": "65204ff4cb9c4e48e71ea1003957ce72cc58d972b73000e4c70c6ab71974cfed",
+  "sdk_sha256": "25fed8dc06f05ce7f592efab7d26080e2b0732af3204ef1eec2cee24982a8c3c",
+  "native_sources": [
+    {
+      "ports": {
+        "hunspell": "1.7.5"
+      },
+      "filename": "hunspell-1.7.5.tar.gz",
+      "urls": [
+        "https://github.com/hunspell/hunspell/archive/v1.7.5.tar.gz"
+      ],
+      "sha512": "0d9e81e432bd41ca7c751a2d2fa5d285816f3ffd128196fd53e4e72a4777720fe6e4b092483e39fe9a44a66b0afabbefa49446b2d38bf2e154421a64b8f363e4"
+    },
+    {
+      "ports": {
+        "libiconv": "1.19.1"
+      },
+      "filename": "libiconv-1.19.1.tar.gz",
+      "urls": [
+        "https://ftp.gnu.org/gnu/libiconv/libiconv-1.19.1.tar.gz",
+        "https://ftpmirror.gnu.org/gnu/libiconv/libiconv-1.19.1.tar.gz",
+        "https://www.mirrorservice.org/sites/ftp.gnu.org/gnu/libiconv/libiconv-1.19.1.tar.gz"
+      ],
+      "sha512": "6e737df70a7f75791bb2425078488a2a630d9deb705821326e106b935114d750ba3cb14e294e29a76c306fb3b5424ae41f4adf63060674130e67bc01b12be531"
+    },
+    {
+      "ports": {
+        "libsrtp": "2.8.3"
+      },
+      "filename": "libsrtp-2.8.3.tar.gz",
+      "urls": [
+        "https://github.com/cisco/libsrtp/archive/v2.8.3.tar.gz"
+      ],
+      "sha512": "3de17fac1960370e8ab9cd85e6addc543136012e6c4a28e44ecf14ad9274702fe04ca5819142e8b54c68fce37d4dd51e4171820dd68fb020a2d08a86bc03b584"
+    },
+    {
+      "ports": {
+        "zlib": "1.4",
+        "minizip": "1.4"
+      },
+      "filename": "zlib-1.4.tar.gz",
+      "urls": [
+        "https://github.com/madler/zlib/archive/v1.4.tar.gz"
+      ],
+      "sha512": "67f3ce120210a69aa05cece6f76d5f45b50d947c095169f0d699732d0182d7d04aec1af56a3fc6bbcc2af91a57e099cd73980b17f7d96ad90aeabbeaafbf1cbc"
+    },
+    {
+      "ports": {
+        "openssl": "3.5.10"
+      },
+      "filename": "openssl-3.5.10.tar.gz",
+      "urls": [
+        "https://github.com/openssl/openssl/archive/openssl-3.5.10.tar.gz"
+      ],
+      "sha512": "8da7ce9dee11935eec89ae914cc520d721559b9cf530bef6144b5c582c831464e82da33b6cfb0cbf54a3b4ce77f194a1c695a15b01f9095d5039c174ec38fa69"
+    }
+  ]
+}

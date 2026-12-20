@@ -1,0 +1,81 @@
+name: Publish verified Windows Qt 5 CI SDK
+on:
+  create:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    if: startsWith(github.ref, 'refs/heads/release/windows-qt5-sdk-') && (github.event_name == 'workflow_dispatch' || github.event.ref_type == 'branch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify exact SDK artifact and prepare corresponding sources
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#release/}"
+          manifest="sdk/windows-qt5/releases/$tag.json"
+          test "$(jq -r .tag "$manifest")" = "$tag"
+          python3 sdk/windows-qt5/promote.py "$manifest" "$RUNNER_TEMP/sdk-release"
+      - name: Publish CI-only SDK prerelease without retagging
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#release/}"
+          manifest="sdk/windows-qt5/releases/$tag.json"
+          build_sha="$(jq -r .build_sha "$manifest")"
+          out="$RUNNER_TEMP/sdk-release"
+          if remote_object="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>/dev/null)"; then
+            test "$remote_object" = "$build_sha"
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$tag" -f sha="$build_sha" >/dev/null
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$build_sha"
+          notes="Prebuilt CI-only Qt 5.15.19 KDE MSVC v142 x64 SDK from successful workflow $(jq -r .run_id "$manifest") at $build_sha. Includes the corresponding Qt and native dependency sources, exact recipes and checksums. Not MinGW ABI-compatible. Windows 7 runtime compatibility and downstream release packaging are not yet established."
+          read_release() {
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              | jq -s --arg tag "$tag" '[.[][] | select(.tag_name == $tag)]'
+          }
+          read_release > "$RUNNER_TEMP/release-list.json"
+          if [[ "$(jq length "$RUNNER_TEMP/release-list.json")" = 0 ]]; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "Experimental native Windows Qt 5 SDK (CI only)" --notes "$notes" \
+              --prerelease --draft --latest=false
+            read_release > "$RUNNER_TEMP/release-list.json"
+          fi
+          jq -e 'length == 1 and .[0].draft and .[0].prerelease' "$RUNNER_TEMP/release-list.json"
+          for asset in "$out"/*; do
+            name="$(basename "$asset")"
+            digest="sha256:$(sha256sum "$asset" | cut -d' ' -f1)"
+            count="$(jq --arg name "$name" '[.[0].assets[] | select(.name == $name)] | length' "$RUNNER_TEMP/release-list.json")"
+            if [[ "$count" = 0 ]]; then
+              gh release upload "$tag" "$asset" --repo "$GITHUB_REPOSITORY"
+            else
+              jq -e --arg name "$name" --arg digest "$digest" \
+                '[.[0].assets[] | select(.name == $name and .digest == $digest and .state == "uploaded")] | length == 1' \
+                "$RUNNER_TEMP/release-list.json"
+            fi
+          done
+          read_release > "$RUNNER_TEMP/release-list.json"
+          for asset in "$out"/*; do
+            name="$(basename "$asset")"
+            digest="sha256:$(sha256sum "$asset" | cut -d' ' -f1)"
+            jq -e --arg name "$name" --arg digest "$digest" \
+              '[.[0].assets[] | select(.name == $name and .digest == $digest and .state == "uploaded")] | length == 1' \
+              "$RUNNER_TEMP/release-list.json"
+          done
+          test "$(jq '.[0].assets | length' "$RUNNER_TEMP/release-list.json")" = "$(find "$out" -type f | wc -l)"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false

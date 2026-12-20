@@ -26,11 +26,19 @@ The packaging job tests the final ZIP extracted into a different location with C
 platform plugin, Qt SVG, SQLite and the linked OpenSSL 3 backend, and checks
 the presence of the common native libraries. Only a successful packaging job uploads the verified SDK artifact
 containing the ZIP and its SHA-256 file; the intermediate artifact is not suitable for
-consumption. The workflow does not create/update a release.
+consumption. The build workflow does not create/update a release.
+
+For an explicitly authorized, CI-only SDK prerelease, check in a manifest under
+`releases/` with the successful workflow SHA, artifact ID, both SHA-256 digests,
+and exact native source archives. Create `release/<manifest-tag>` on the reviewed
+`main` commit to run the promotion workflow. It verifies the exact artifact,
+collects the pinned Qt and native source archives and vcpkg recipes, creates a
+fixed tag pointing to the build commit, and publishes the checked assets without
+rebuilding Qt. It never replaces an existing published release or moves a tag.
 The ZIP contains the Qt and native dependency prefixes (`qt/` and `deps/`),
-source lock, Qt licenses, vcpkg package list and build configuration. Additional
-product-level compatibility testing and corresponding-source distribution
-must be completed before publishing or consuming it in a release.
+source lock, Qt licenses, vcpkg package list and build configuration. The CI-only prerelease does not establish product compatibility; additional
+product-level testing and corresponding-source distribution are required before
+consuming it in a product release.
 
 To reproduce in an x64 v142 developer shell, use a new, short work directory:
 
