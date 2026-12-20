@@ -58,3 +58,5 @@ RUN set -eu; set -f; set -- $QT_MODULES; \
     /opt/qt-host/current/libexec/moc -v; java -version
 ENV QT_HOST_PATH=/opt/qt-host/current
 COPY configure.sh /opt/ci-toolkit/android/configure.sh
+COPY build-qtkeychain.sh /opt/ci-toolkit/android/build-qtkeychain.sh
+RUN set -f; bash /opt/ci-toolkit/android/build-qtkeychain.sh $ANDROID_ABIS

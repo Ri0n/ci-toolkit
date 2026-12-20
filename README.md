@@ -21,6 +21,10 @@ The resolver fetches commit metadata in a separate temporary bare repository wit
 
 The example uses `@main` for development only. Pin production integrations before adoption.
 
+## Prebuilt QtKeychain SDKs
+
+Android images contain static QtKeychain 0.17.0 (commit `875f77d9f61bd97fd84cca47ce3bc71186dfbd09`, modern Android Keystore backend) in every installed target Qt kit, built for API 28. macOS images contain static QtKeychain 0.14.3 (commit `38ff50766c7e4ec490fecb2d9939b7cdc4b74b8e`) for macOS 14.4 at `/opt/qtkeychain/arm64` and `/opt/qtkeychain/x86_64`; the macOS configure driver selects the matching architecture automatically. Both expose `Qt6Keychain::Qt6Keychain` via `find_package(Qt6Keychain CONFIG REQUIRED)`. SDK metadata and license are in `share/ci-toolkit/qtkeychain` in each install prefix. They are built with the image's exact Qt and compiler, not copied from a different toolchain. Target link tests run in both smoke workflows.
+
 ## Android cross-compilation
 
 The `android-qt6` image contains Linux-host Qt tools, Qt Android kits for arm64-v8a, x86_64 and x86, JDK 17, SDK platforms/build-tools, NDK r27c, CMake, Ninja and ccache. The Qt version, modules, NDK revision, SDK packages and ABI list are build arguments; the caller owns the application minimum API, Gradle wrapper, dependency locks and signing keys.

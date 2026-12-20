@@ -63,3 +63,5 @@ RUN set -eux; \
 
 # Shared build driver and binary audit are independent of the caller project.
 COPY toolchain.cmake configure.sh macos_macho.py deploy.py /opt/ci-toolkit/osxcross/
+COPY build-qtkeychain.sh /opt/ci-toolkit/osxcross/build-qtkeychain.sh
+RUN bash /opt/ci-toolkit/osxcross/build-qtkeychain.sh

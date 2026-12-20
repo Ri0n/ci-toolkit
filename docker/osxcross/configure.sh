@@ -21,6 +21,11 @@ root=${OSXCROSS_ROOT:-/osxcross}
 qt_target=${OSXCROSS_QT_TARGET:-/opt/qt-target/current}
 qt_host=${OSXCROSS_QT_HOST:-/opt/qt-host/current}
 extra_roots=${OSXCROSS_EXTRA_ROOTS:-}
+# The prebuilt QtKeychain archive is thin: expose only the matching SDK.
+keychain=${OSXCROSS_QTKEYCHAIN_ROOT:-/opt/qtkeychain}/$arch
+if [[ -f "$keychain/lib/cmake/Qt6Keychain/Qt6KeychainConfig.cmake" ]]; then
+    extra_roots="${extra_roots:+$extra_roots;}$keychain"
+fi
 compiler="$root/bin/$wrapper"
 test -x "$compiler"
 test -x "$compiler++"
