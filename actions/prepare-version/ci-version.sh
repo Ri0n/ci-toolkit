@@ -9,6 +9,11 @@ history=$(mktemp -d)
 trap 'rm -rf "$history"' EXIT
 git init -q --bare "$history"
 cd "$history"
+# This repository lasts only for version resolution. Automatic maintenance
+# may detach after fetch and recreate commit-graph/pack files while the EXIT
+# trap removes the repository. Disable it locally, including for lazy fetches.
+git config maintenance.auto false
+git config gc.auto 0
 git remote add origin "$url"
 git fetch -q --no-tags --filter=tree:0 origin \
     "$mainline:refs/heads/mainline" "$source_sha:refs/heads/source" 'refs/tags/v*:refs/tags/v*'
