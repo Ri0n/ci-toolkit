@@ -8,16 +8,12 @@ fi
 arch=$1
 target=$2
 shift 2
-case "$arch" in
-    arm64) wrapper=oa64-clang; tool_arch=aarch64 ;;
-    x86_64) wrapper=o64-clang; tool_arch=x86_64 ;;
-    *) echo "Unsupported architecture: $arch" >&2; exit 2 ;;
-esac
-[[ "$target" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || {
-    echo "Invalid deployment target: $target" >&2; exit 2;
-}
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-root=${OSXCROSS_ROOT:-/osxcross}
+source "$script_dir/environment.sh"
+osxcross_environment "$arch" "$target"
+compiler=$CC
+tool_prefix=$OSXCROSS_TOOL_PREFIX
+sysroot=$OSXCROSS_SYSROOT
 qt_target=${OSXCROSS_QT_TARGET:-/opt/qt-target/current}
 qt_host=${OSXCROSS_QT_HOST:-/opt/qt-host/current}
 extra_roots=${OSXCROSS_EXTRA_ROOTS:-}
@@ -26,36 +22,8 @@ keychain=${OSXCROSS_QTKEYCHAIN_ROOT:-/opt/qtkeychain}/$arch
 if [[ -f "$keychain/lib/cmake/Qt6Keychain/Qt6KeychainConfig.cmake" ]]; then
     extra_roots="${extra_roots:+$extra_roots;}$keychain"
 fi
-compiler="$root/bin/$wrapper"
-test -x "$compiler"
-test -x "$compiler++"
-shopt -s nullglob
-if [[ -n "${OSXCROSS_SYSROOT:-}" ]]; then
-    sysroot=$OSXCROSS_SYSROOT
-else
-    sdks=("$root"/SDK/MacOSX*.sdk)
-    if (( ${#sdks[@]} != 1 )); then
-        echo "Expected exactly one macOS SDK; set OSXCROSS_SYSROOT explicitly" >&2
-        exit 1
-    fi
-    sysroot=${sdks[0]}
-fi
-test -d "$sysroot"
-tools=("$root"/bin/"$tool_arch"-apple-darwin*-ar)
-if [[ "$arch" == arm64 && ${#tools[@]} == 0 ]]; then
-    tools=("$root"/bin/arm64-apple-darwin*-ar)
-fi
-if (( ${#tools[@]} != 1 )); then
-    echo "Expected exactly one tool prefix for $arch" >&2
-    exit 1
-fi
-tool_prefix=${tools[0]%-ar}
-for tool in ar ranlib install_name_tool strip; do
-    test -x "$tool_prefix-$tool"
-done
 test -f "$qt_target/lib/cmake/Qt6/Qt6Config.cmake"
 test -x "$qt_host/libexec/moc"
-export MACOSX_DEPLOYMENT_TARGET="$target"
 echo "Target $arch, minimum macOS $target, SDK $sysroot, compiler $compiler"
 # ExternalProject and try_compile may only receive CMAKE_TOOLCHAIN_FILE.
 # Materialize all target settings into one file instead of relying on parent

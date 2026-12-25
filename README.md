@@ -79,6 +79,19 @@ Pass additional CMake arguments after the deployment target. Set `OSXCROSS_EXTRA
 
 `macos_macho.py ARCH DEPLOYMENT_TARGET FILE...` checks the selected architecture and recorded deployment targets. The workflow builds Qt Core shared-library and executable consumers with moc for both architectures; it does not execute macOS binaries. Keep native runtime smoke tests separately.
 
+For Autotools and other non-CMake dependencies, use a subshell inside the same image.
+The environment resolves the same SDK and tool prefix as the CMake driver.
+Keep Linux build helpers on `CC_FOR_BUILD`.
+
+```bash
+(
+  source /opt/ci-toolkit/osxcross/environment.sh
+  osxcross_environment arm64 14.4
+  ./configure --build="$(cc -dumpmachine)" --host="$OSXCROSS_HOST"
+  make
+)
+```
+
 ### Optional macOS GStreamer SDK
 
 Use the same official universal runtime and development installers for both macOS architectures. The Linux action verifies the caller's exact SHA256 digests on every run, caches only the installers, and extracts the framework without executing any Apple installer scripts. The `core` profile supplies headers and shared libraries for plugin compilation; `full` additionally extracts the upstream runtime plugins and their dependencies, plus development metadata. Static archives are omitted. Application packagers remain responsible for selecting redistributable plugins, relocating library paths, bundling licenses and signing.

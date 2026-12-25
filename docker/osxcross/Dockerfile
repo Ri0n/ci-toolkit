@@ -5,7 +5,7 @@ ARG QT_VERSION
 ARG QT_MODULES="qtwebsockets qtmultimedia"
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates clang lld llvm cmake ninja-build make g++ git \
+    ca-certificates clang lld llvm cmake ninja-build make g++ git perl autoconf automake libtool \
     python3 python3-venv python3-pip file curl xz-utils pkg-config \
     libxml2-dev libssl-dev zlib1g-dev libbz2-dev liblzma-dev ccache openssl \
     libgl1 libegl1 libxkbcommon0 libdbus-1-3 libfontconfig1 \
@@ -62,6 +62,6 @@ RUN set -eux; \
     rm -rf "$archive" /tmp/zapp; zapp dmg --help
 
 # Shared build driver and binary audit are independent of the caller project.
-COPY toolchain.cmake configure.sh macos_macho.py deploy.py /opt/ci-toolkit/osxcross/
+COPY toolchain.cmake environment.sh configure.sh macos_macho.py deploy.py /opt/ci-toolkit/osxcross/
 COPY build-qtkeychain.sh /opt/ci-toolkit/osxcross/build-qtkeychain.sh
 RUN bash /opt/ci-toolkit/osxcross/build-qtkeychain.sh
