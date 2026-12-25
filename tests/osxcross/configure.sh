@@ -29,6 +29,15 @@ for arch in arm64 x86_64; do
     export OSXCROSS_BUILD_DIR="$root/build-$arch"
     mkdir -p "$OSXCROSS_QTKEYCHAIN_ROOT/$arch/lib/cmake/Qt6Keychain"
     touch "$OSXCROSS_QTKEYCHAIN_ROOT/$arch/lib/cmake/Qt6Keychain/Qt6KeychainConfig.cmake"
+    (
+        source "${driver%/*}/environment.sh"
+        osxcross_environment "$arch" 14.4
+        test "$OSXCROSS_HOST" = "$arch-apple-darwin-test"
+        test "$AR" = "$OSXCROSS_ROOT/bin/$OSXCROSS_HOST-ar"
+        test "$RANLIB" = "$OSXCROSS_ROOT/bin/$OSXCROSS_HOST-ranlib"
+        test "$MACOSX_DEPLOYMENT_TARGET" = 14.4
+        test "$CC_FOR_BUILD" = cc
+    )
     bash "$driver" "$arch" 14.4 -DPROJECT_SETTING=ON > "$root/args"
     toolchain="$OSXCROSS_BUILD_DIR/ci-osxcross-toolchain.cmake"
     grep -Fx -- "-DCMAKE_TOOLCHAIN_FILE=$toolchain" "$root/args"

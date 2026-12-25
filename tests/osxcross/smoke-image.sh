@@ -8,6 +8,16 @@ case "${1:-}" in
           -e OSXCROSS_SOURCE_DIR=/src/tests/osxcross \
           -v "$PWD:/src" -w /src "$IMAGE" bash -euc '
             for arch in arm64 x86_64; do
+              (
+                source /opt/ci-toolkit/osxcross/environment.sh
+                osxcross_environment "$arch" 14.4
+                echo "int sample(void) { return 0; }" | "$CC" -x c -c -o sample.o -
+                "$AR" rcs sample.a sample.o
+                "$RANLIB" sample.a
+                "$NM" sample.a | grep _sample
+                python3 /opt/ci-toolkit/osxcross/macos_macho.py "$arch" 14.4 sample.o
+                rm sample.a sample.o
+              )
               bash /opt/ci-toolkit/osxcross/configure.sh "$arch" 14.4
               cmake --build "build-osxcross-$arch" --parallel 4
               cmake --install "build-osxcross-$arch" --prefix "/src/stage-$arch"
