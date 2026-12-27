@@ -1,0 +1,47 @@
+name: Set up NSIS on Windows
+description: Install and verify the Windows installer compiler for native or MSYS2 builds
+inputs:
+  provider:
+    description: chocolatey or msys2 (requires msys2/setup-msys2)
+    required: false
+    default: chocolatey
+outputs:
+  makensis:
+    description: Absolute compiler path for the selected shell
+    value: ${{ steps.native.outputs.path || steps.msys.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - name: Check Windows host and provider
+      shell: pwsh
+      env:
+        PROVIDER: ${{ inputs.provider }}
+      run: |
+        if (-not $IsWindows) { throw 'setup-nsis requires a Windows runner' }
+        if ($env:PROVIDER -notin 'chocolatey', 'msys2') { throw 'Expected chocolatey or msys2' }
+
+    - name: Install native NSIS
+      id: native
+      if: inputs.provider == 'chocolatey'
+      shell: pwsh
+      run: |
+        choco install nsis --no-progress -y
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $dir = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+        $compiler = Join-Path $dir 'makensis.exe'
+        & $compiler -VERSION
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $dir >> $env:GITHUB_PATH
+        "path=$compiler" >> $env:GITHUB_OUTPUT
+
+    - name: Install MSYS2 host NSIS
+      id: msys
+      if: inputs.provider == 'msys2'
+      shell: msys2 {0}
+      run: |
+        set -euo pipefail
+        pacman --noconfirm -S --needed mingw-w64-ucrt-x86_64-nsis
+        # Keep the target compiler and runtime DLL search path unchanged.
+        compiler=/ucrt64/bin/makensis.exe
+        "$compiler" -VERSION
+        echo "path=$compiler" >> "$GITHUB_OUTPUT"

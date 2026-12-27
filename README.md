@@ -110,6 +110,19 @@ Mount `steps.gst.outputs.framework` read-only at `/Library/Frameworks/GStreamer.
 
 Outside GitHub Actions, use `bash actions/prepare-macos-gstreamer/prepare.sh VERSION RUNTIME_SHA256 DEVEL_SHA256 FRAMEWORK_DIR DOWNLOAD_DIR core|full` with Python 3, curl, sha256sum and bsdtar installed. The framework destination must not already exist.
 
+## NSIS on Windows
+
+Use `Ri0n/ci-toolkit/actions/setup-nsis` in packaging jobs on Windows.
+The default provider installs NSIS through Chocolatey and adds its directory
+to PATH for subsequent steps. The `makensis` output gives the compiler path.
+
+For MSYS2, run `msys2/setup-msys2` first and set `provider: msys2`.
+This installs the UCRT64 host tool without changing the target environment.
+Pass `${{ steps.nsis.outputs.makensis }}` to the MSYS2 shell through an
+environment variable (assuming the setup step has `id: nsis`) and invoke
+it as `"$COMPILER" installer.nsi` with that variable named `COMPILER`.
+Both providers check the compiler with `-VERSION`.
+
 ## Native Qt 5 SDK for Windows (experimental)
 
 The Windows Qt 5 SDK is built and tested separately under `sdk/windows-qt5`.
