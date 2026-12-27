@@ -1,0 +1,62 @@
+name: Windows NSIS
+on:
+  push:
+    branches: [main]
+    paths: ['actions/setup-nsis/**', '.github/workflows/setup-nsis.yml']
+  pull_request:
+    paths: ['actions/setup-nsis/**', '.github/workflows/setup-nsis.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [chocolatey, msys2]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@v2
+        if: matrix.provider == 'msys2'
+        with:
+          msystem: MINGW64
+          update: true
+      - uses: ./actions/setup-nsis
+        id: nsis
+        with:
+          provider: ${{ matrix.provider }}
+      - name: Write installer script
+        shell: pwsh
+        run: |
+          @'
+          Name "NSIS smoke"
+          OutFile "smoke.exe"
+          RequestExecutionLevel user
+          Section
+            DetailPrint "OK"
+          SectionEnd
+          '@ | Set-Content smoke.nsi -Encoding ascii
+      - name: Compile from PowerShell
+        if: matrix.provider == 'chocolatey'
+        shell: pwsh
+        env:
+          COMPILER: ${{ steps.nsis.outputs.makensis }}
+        run: |
+          if ((Get-Command makensis.exe).Source -ne $env:COMPILER) { throw 'Unexpected NSIS on PATH' }
+          & $env:COMPILER smoke.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-Item smoke.exe).Length -eq 0) { throw 'Empty installer' }
+      - name: Compile from MINGW64
+        if: matrix.provider == 'msys2'
+        shell: msys2 {0}
+        env:
+          COMPILER: ${{ steps.nsis.outputs.makensis }}
+        run: |
+          set -euo pipefail
+          [[ "$MSYSTEM" == MINGW64 && ":$PATH:" != *:/ucrt64/bin:* ]]
+          "$COMPILER" smoke.nsi
+          test -s smoke.exe
