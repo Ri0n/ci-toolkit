@@ -1,0 +1,102 @@
+name: Restore a Windows MSYS2 Qt5 toolchain
+description: Expose the frozen MinGW toolchain on a Windows Server 2022 runner
+inputs:
+  arch:
+    required: true
+    description: x86 or x64
+  image:
+    required: false
+    default: ''
+    description: Immutable toolkit image reference, empty for a cached recipe build, or local for the image workflow
+outputs:
+  makensis:
+    description: MSYS2 path of the host installer compiler
+    value: /ucrt64/bin/makensis.exe
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: pwsh
+      env:
+        ARCH: ${{ inputs.arch }}
+        IMAGE: ${{ inputs.image }}
+      run: |
+        if (-not $IsWindows -or $env:ARCH -cnotin 'x86','x64') { throw 'Expected Windows and x86 or x64' }
+        $system = if ($env:ARCH -eq 'x86') { 'MINGW32' } else { 'MINGW64' }
+        $root = Join-Path $env:RUNNER_TEMP "qt5-$env:ARCH"
+        $recipe = Join-Path $env:GITHUB_ACTION_PATH '../../docker/legacy-qt5'
+        $files = @(Get-ChildItem -File -Force $recipe) + @(Get-ChildItem -File $env:GITHUB_ACTION_PATH)
+        $hash = ($files | Sort-Object Name | Get-FileHash).Hash -join ''
+        if ($env:IMAGE) {
+          if ($env:IMAGE -cne 'local' -and $env:IMAGE -cnotmatch "^ghcr\.io/rion/legacy-qt5-$env:ARCH@sha256:[0-9a-f]{64}$") {
+            throw 'Specify an immutable toolkit digest for the requested architecture'
+          }
+          $hash = $env:IMAGE
+        }
+        $id = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hash)))
+        "key=legacy-qt5-$env:ARCH-$id" >> $env:GITHUB_OUTPUT
+        "root=$root" >> $env:GITHUB_OUTPUT
+        "system=$system" >> $env:GITHUB_OUTPUT
+    - uses: actions/cache/restore@v4
+      id: restore
+      if: inputs.image != 'local'
+      with:
+        path: ${{ steps.plan.outputs.root }}/msys64
+        key: ${{ steps.plan.outputs.key }}
+    - name: Extract the installed toolchain without running pacman on the host
+      if: steps.restore.outputs.cache-hit != 'true'
+      shell: pwsh
+      env:
+        IMAGE: ${{ inputs.image }}
+        TARGET_MSYSTEM: ${{ steps.plan.outputs.system }}
+        ROOT: ${{ steps.plan.outputs.root }}
+        GH_TOKEN: ${{ github.token }}
+        DOCKER_BUILDKIT: '0'
+      run: |
+        $image = $env:IMAGE
+        if ($image -eq 'local') {
+          $image = "${env:IMAGE_REPOSITORY}:${env:IMAGE_TAG}"
+        } elseif (!$image) {
+          $env:LOCAL_IMAGE = "legacy-qt5:$env:TARGET_MSYSTEM"
+          & "$env:GITHUB_ACTION_PATH/build.ps1"
+          $image = $env:LOCAL_IMAGE
+        } else {
+          docker pull $image
+          if ($LASTEXITCODE) { throw 'Toolchain pull failed' }
+        }
+        New-Item -ItemType Directory -Force "$env:ROOT/msys64" | Out-Null
+        docker run --rm --isolation=process --network none --mount "type=bind,source=$env:ROOT\msys64,target=C:\export" $image powershell.exe -NoProfile -Command 'robocopy C:\msys64 C:\export /E /XJ /R:1 /W:1 /NFL /NDL /NP /XD gnupg; if ($LASTEXITCODE -ge 8) {exit 1}; exit 0'
+        if ($LASTEXITCODE) { throw 'Toolchain extraction failed' }
+    - name: Configure the MSYS2 shell
+      shell: pwsh
+      env:
+        ROOT: ${{ steps.plan.outputs.root }}
+        TARGET_MSYSTEM: ${{ steps.plan.outputs.system }}
+      run: |
+        @"
+        @echo off
+        setlocal
+        set "MSYSTEM=$env:TARGET_MSYSTEM"
+        set "CHERE_INVOKING=yes"
+        set "MSYS2_PATH_TYPE=minimal"
+        "%~dp0msys64\usr\bin\bash.exe" --login -eo pipefail "%~f1"
+        "@ | Set-Content -Encoding ascii "$env:ROOT/msys2.cmd"
+        $env:ROOT >> $env:GITHUB_PATH
+    - name: Verify the restored architecture
+      shell: msys2 {0}
+      env:
+        EXPECTED: ${{ steps.plan.outputs.system }}
+      run: |
+        set -euo pipefail
+        [[ $MSYSTEM == "$EXPECTED" ]]
+        case $MSYSTEM in
+          MINGW32) [[ $(gcc -dumpmachine) == i686-w64-mingw32 ]] ;;
+          MINGW64) [[ $(gcc -dumpmachine) == x86_64-w64-mingw32 ]] ;;
+        esac
+        pacman -Q "${MINGW_PACKAGE_PREFIX}-qt5-base"
+        /ucrt64/bin/makensis.exe -VERSION
+    - uses: actions/cache/save@v4
+      if: inputs.image != 'local' && steps.restore.outputs.cache-hit != 'true'
+      with:
+        path: ${{ steps.plan.outputs.root }}/msys64
+        key: ${{ steps.plan.outputs.key }}

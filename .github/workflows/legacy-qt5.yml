@@ -1,0 +1,103 @@
+name: Legacy Qt5 Windows images
+
+on:
+  pull_request:
+    paths:
+      - 'docker/legacy-qt5/**'
+      - 'actions/setup-legacy-qt5/**'
+      - '.github/workflows/legacy-qt5.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docker/legacy-qt5/**'
+      - 'actions/setup-legacy-qt5/**'
+      - '.github/workflows/legacy-qt5.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+            msystem: MINGW32
+          - arch: x64
+            msystem: MINGW64
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      IMAGE_REPOSITORY: ghcr.io/rion/legacy-qt5-${{ matrix.arch }}
+      IMAGE_TAG: build-${{ github.run_id }}-${{ github.run_attempt }}
+      DOCKER_BUILDKIT: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build frozen environment
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_MSYSTEM: ${{ matrix.msystem }}
+          LOCAL_IMAGE: ${{ env.IMAGE_REPOSITORY }}:${{ env.IMAGE_TAG }}
+        run: ./actions/setup-legacy-qt5/build.ps1
+
+      - name: Compile and run a Qt5 consumer without network
+        shell: pwsh
+        run: |
+          $image = "${env:IMAGE_REPOSITORY}:${env:IMAGE_TAG}"
+          docker run --rm --isolation=process --network none $image
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen image smoke test failed' }
+
+      - name: Test runner extraction
+        uses: ./actions/setup-legacy-qt5
+        with:
+          arch: ${{ matrix.arch }}
+          image: local
+      - name: Test the extracted compiler and Qt
+        shell: msys2 {0}
+        run: bash docker/legacy-qt5/smoke.sh
+
+      - name: Record installed versions
+        shell: pwsh
+        run: |
+          $image = "${env:IMAGE_REPOSITORY}:${env:IMAGE_TAG}"
+          $inventory = docker run --rm --isolation=process --network none $image C:\msys64\usr\bin\bash.exe -lc 'cat /c/legacy/manifest.txt'
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot read image inventory' }
+          $inventory | Set-Content -Encoding utf8 legacy-qt5-manifest.txt
+          docker inspect --format '{{index .Config.Labels "org.opencontainers.image.base.name"}}' $image >> legacy-qt5-manifest.txt
+          "Toolkit recipe revision: $env:GITHUB_SHA" >> legacy-qt5-manifest.txt
+
+      - name: Publish immutable image and report digest
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $image = "${env:IMAGE_REPOSITORY}:${env:IMAGE_TAG}"
+          try {
+            $env:GH_TOKEN | docker login ghcr.io --username $env:GITHUB_ACTOR --password-stdin
+            if ($LASTEXITCODE -ne 0) { throw 'GHCR login failed' }
+            $log = docker push $image
+            $log | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw 'GHCR push failed' }
+            $digest = [regex]::Match(($log -join "`n"), 'digest: (sha256:[a-f0-9]{64})').Groups[1].Value
+            if (-not $digest) { throw 'Image digest missing from push output' }
+            $ref = "$env:IMAGE_REPOSITORY@$digest"
+            "Immutable image: $ref" >> legacy-qt5-manifest.txt
+            "Frozen toolchain: $ref" >> $env:GITHUB_STEP_SUMMARY
+          } finally {
+            docker logout ghcr.io
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: legacy-qt5-manifest-${{ matrix.arch }}
+          path: legacy-qt5-manifest.txt
+          if-no-files-found: error
