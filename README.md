@@ -178,3 +178,26 @@ bash tests/windows/smoke-image.sh windows-cross-multimedia:6.12.1
 ```
 
 The overlay deliberately avoids GPL, nonfree and host-detected external codec libraries. It enables Windows-native hardware acceleration and TLS support; additional optional codecs may require explicitly pinned dependency SDKs. FFmpeg runtime DLLs are copied to the target Qt `bin` directory for consumers' normal deployment. Source identity, build configuration and license files are recorded in the SDK. The `windows-multimedia.yml` workflow builds the overlay, links an offline Win64 consumer, then runs a synthetic audio decoding probe using only the FFmpeg multimedia plugin on a Windows runner. The FFmpeg stage is cached before the module build, independently of whether the latter succeeds. Qt 6.12.1's FFmpeg plugin incorrectly spells the DWM import library `Dwmapi` for a case-sensitive Linux MinGW toolchain; the overlay adjusts that spelling to `dwmapi` only in the module sources. It does not alter or republish the base image. The **Publish authorized Windows FFmpeg SDK** workflow can be manually dispatched from `main` by the owner with explicit authorization, or triggered by creating an owner-authorized branch named `release/windows-multimedia-qt6-6.12.1-ffmpeg9.0.3-r1` pointing at the exact current `main` revision. It waits for the successful main compile and real Windows decoding test, reuses the main build cache, links an offline consumer, compares the runtime DLL hashes against the artifact that passed the Windows decoding test, and pushes a separately tagged image to `ghcr.io/ri0n/ci-toolkit-windows-cross-multimedia-qt6`. The job reports the immutable digest after pulling it back and checking its image identity. Package visibility is managed separately; review redistribution requirements before granting access.
+
+## Windows 7/8 MinGW Qt5 toolchains
+
+Use `actions/setup-legacy-qt5` on a clean `windows-2022` runner with
+`arch: x86` (MINGW32, Qt 5.15.16) or `arch: x64` (MINGW64, Qt 5.15.19).
+Pin the action to a reviewed commit. Subsequent steps use `shell: msys2 {0}`.
+The `makensis` output points to the separate UCRT64 host tool.
+
+For releases, set `image` to the exact published
+`ghcr.io/rion/legacy-qt5-<arch>@sha256:<digest>` from the image manifest.
+Authenticate Docker first if the package is private. The action caches the
+installed tree by architecture and digest. On a miss it copies the toolchain
+from the image without network access inside the container. A failed pull
+stops the build. With no image specified a cold cache builds the checked-in
+recipe locally. This bootstrap mode still needs the upstream packages.
+The `local` input is reserved for testing the freshly built image in this repository.
+
+The recipe adapts the signed archive installer from psi-im/psi at
+ff1278bf6412257caa44e1bbc657163c3a38a39e. Update the i686 SHA-256 list and
+archived packages in `docker/legacy-qt5`. Both images compile and run an
+offline Qt/OpenSSL test before publication from main. Project SDKs (QCA,
+QtKeychain, Iris, etc.) stay separately versioned. Testing on Server Core
+does not establish Windows 7 runtime compatibility.
