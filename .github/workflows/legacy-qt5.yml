@@ -31,7 +31,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 90
     env:
-      IMAGE_REPOSITORY: ghcr.io/rion/legacy-qt5-${{ matrix.arch }}
+      IMAGE_REPOSITORY: ghcr.io/ri0n/legacy-qt5-${{ matrix.arch }}
       IMAGE_TAG: build-${{ github.run_id }}-${{ github.run_attempt }}
       DOCKER_BUILDKIT: '0'
     steps:
