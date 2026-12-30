@@ -93,7 +93,7 @@ runs:
           MINGW32) [[ $(gcc -dumpmachine) == i686-w64-mingw32 ]] ;;
           MINGW64) [[ $(gcc -dumpmachine) == x86_64-w64-mingw32 ]] ;;
         esac
-        qmake -query QT_VERSION
+        pacman -Q "${MINGW_PACKAGE_PREFIX}-qt5-base"
         /ucrt64/bin/makensis.exe -VERSION
     - uses: actions/cache/save@v4
       if: inputs.image != 'local' && steps.restore.outputs.cache-hit != 'true'

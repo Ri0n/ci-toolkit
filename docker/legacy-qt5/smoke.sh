@@ -7,7 +7,7 @@ case "$MSYSTEM" in
     *) exit 1 ;;
 esac
 [[ $(gcc -dumpmachine) == "$triple" ]]
-[[ $(qmake -query QT_VERSION) == "$qt" ]]
+[[ $(pacman -Q "${MINGW_PACKAGE_PREFIX}-qt5-base") == "${MINGW_PACKAGE_PREFIX}-qt5-base $qt+"* ]]
 pacman -Q "${MINGW_PACKAGE_PREFIX}"-{qt5-base,qt5-tools,qt5-multimedia,qt5-svg,qt5-winextras,usrsctp,hunspell}
 for tool in cmake ninja ccache git python objdump zip unzip pkg-config; do
     command -v "$tool"
@@ -22,7 +22,7 @@ cmake_minimum_required(VERSION 3.16)
 project(legacy_toolchain_smoke LANGUAGES CXX)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_STANDARD 17)
-find_package(Qt5 5.15 REQUIRED COMPONENTS Core Gui Widgets Network Multimedia Svg Sql WinExtras Test)
+find_package(Qt5 ${EXPECTED_QT_VERSION} EXACT REQUIRED COMPONENTS Core Gui Widgets Network Multimedia Svg Sql WinExtras Test)
 find_package(OpenSSL REQUIRED)
 add_executable(smoke main.cpp)
 target_compile_definitions(smoke PRIVATE _WIN32_WINNT=0x0601 WINVER=0x0601)
@@ -49,6 +49,6 @@ int main(int argc, char **argv)
 #include "main.moc"
 CPP
 cmake -S "$work" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_PREFIX_PATH=$MINGW_PREFIX
+    -DCMAKE_PREFIX_PATH="$MINGW_PREFIX" -DEXPECTED_QT_VERSION="$qt"
 cmake --build "$work/build" --parallel 2
 ctest --test-dir "$work/build" --output-on-failure --no-tests=error
