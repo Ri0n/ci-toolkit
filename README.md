@@ -187,7 +187,7 @@ Pin the action to a reviewed commit. Subsequent steps use `shell: msys2 {0}`.
 The `makensis` output points to the separate UCRT64 host tool.
 
 For releases, set `image` to the exact published
-`ghcr.io/rion/legacy-qt5-<arch>@sha256:<digest>` from the image manifest.
+`ghcr.io/ri0n/legacy-qt5-<arch>@sha256:<digest>` from the image manifest.
 Authenticate Docker first if the package is private. The action caches the
 installed tree by architecture and digest. On a miss it copies the toolchain
 from the image without network access inside the container. A failed pull

@@ -28,7 +28,7 @@ runs:
         $files = @(Get-ChildItem -File -Force $recipe) + @(Get-ChildItem -File $env:GITHUB_ACTION_PATH)
         $hash = ($files | Sort-Object Name | Get-FileHash).Hash -join ''
         if ($env:IMAGE) {
-          if ($env:IMAGE -cne 'local' -and $env:IMAGE -cnotmatch "^ghcr\.io/rion/legacy-qt5-$env:ARCH@sha256:[0-9a-f]{64}$") {
+          if ($env:IMAGE -cne 'local' -and $env:IMAGE -cnotmatch "^ghcr\.io/ri0n/legacy-qt5-$env:ARCH@sha256:[0-9a-f]{64}$") {
             throw 'Specify an immutable toolkit digest for the requested architecture'
           }
           $hash = $env:IMAGE
