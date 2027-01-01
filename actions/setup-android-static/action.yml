@@ -84,4 +84,4 @@ runs:
         sed -i '/set(glob_expression .*qtforandroid/s/\.so"/.a"/' "$macros"
         python3 "$GITHUB_ACTION_PATH/jni.py" "$RUNNER_TEMP/sdk"
     - shell: bash
-      run: cp "$GITHUB_ACTION_PATH/package.py" "$RUNNER_TEMP/sdk/"
+      run: cp "$GITHUB_ACTION_PATH/package.py" "$GITHUB_ACTION_PATH/android.map" "$RUNNER_TEMP/sdk/"

@@ -10,4 +10,4 @@ qt_import_plugins(smoke EXCLUDE_BY_TYPE qmltooling
     INCLUDE_BY_TYPE tls Qt6::QTlsBackendOpenSSLPlugin
     INCLUDE_BY_TYPE sqldrivers Qt6::QSQLiteDriverPlugin
     INCLUDE_BY_TYPE multimedia Qt6::QAndroidMediaPlugin Qt6::QFFmpegMediaPlugin)
-target_link_options(smoke PRIVATE "-Wl,--gc-sections,-Map=${CMAKE_BINARY_DIR}/app.map")
+target_link_options(smoke PRIVATE "-Wl,--gc-sections,--version-script=${QT6_INSTALL_PREFIX}/android.map,-Map=${CMAKE_BINARY_DIR}/app.map")
