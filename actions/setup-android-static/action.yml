@@ -1,0 +1,87 @@
+name: Setup static Android Qt
+description: Install Qt 6.12.1 host tools and the ARM64 static Android kit on Ubuntu 24.04
+inputs:
+  image-ref:
+    description: Optional tested GHCR kit pinned by digest (authenticate first for private packages)
+    required: false
+    default: ''
+outputs:
+  root:
+    description: Target Qt prefix
+    value: ${{ runner.temp }}/sdk
+  ndk:
+    description: Android NDK root
+    value: ${{ steps.ndk.outputs.ndk-path }}
+  key:
+    description: Build recipe identifier
+    value: ${{ steps.recipe.outputs.key }}
+runs:
+  using: composite
+  steps:
+    - uses: nttld/setup-ndk@v1
+      id: ndk
+      with:
+        ndk-version: r27c
+    - uses: jurplel/install-qt-action@v4
+      with:
+        version: '6.12.1'
+        modules: qtshadertools qtwebsockets qtmultimedia
+        cache: true
+    - id: recipe
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        echo "key=android-arm64-r27c-$(sha256sum sdk.sh | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+    - name: Load a prebuilt kit without running the image
+      if: inputs.image-ref != ''
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image-ref }}
+        RECIPE: ${{ steps.recipe.outputs.key }}
+      run: |
+        set -euo pipefail
+        [[ "$IMAGE" =~ ^ghcr\.io/ri0n/ci-toolkit-android-static@sha256:[a-f0-9]{64}$ ]]
+        docker pull "$IMAGE"
+        test "$(docker inspect --format '{{ index .Config.Labels "sdk.recipe" }}' "$IMAGE")" = "$RECIPE"
+        container=$(docker create "$IMAGE" /bin/true)
+        trap 'docker rm "$container" >/dev/null' EXIT
+        docker cp "$container:/sdk" "$RUNNER_TEMP/sdk"
+        test -s "$RUNNER_TEMP/sdk/AndroidJni.cpp"
+    - name: Restore unmodified target archives
+      if: inputs.image-ref == ''
+      uses: actions/cache/restore@v4
+      id: sdk-cache
+      with:
+        key: ${{ steps.recipe.outputs.key }}
+        path: ${{ runner.temp }}/sdk
+    - name: Prepare the Android build environment
+      env:
+        ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y ninja-build extra-cmake-modules ccache
+    - name: Build static Android ARM64 SDK
+      if: inputs.image-ref == '' && steps.sdk-cache.outputs.cache-hit != 'true'
+      env:
+        ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/sdk.sh" "$RUNNER_TEMP/sdk"
+    - uses: actions/cache/save@v4
+      if: inputs.image-ref == '' && steps.sdk-cache.outputs.cache-hit != 'true'
+      with:
+        key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
+        path: ${{ runner.temp }}/sdk
+    - name: Generate JNI dispatch
+      if: inputs.image-ref == ''
+      env:
+        ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
+      shell: bash
+      run: |
+        export PATH="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+        # The stock deployment-settings generator checks the platform plugin suffix.
+        macros="$RUNNER_TEMP/sdk/lib/cmake/Qt6Core/Qt6AndroidMacros.cmake"
+        sed -i '/set(glob_expression .*qtforandroid/s/\.so"/.a"/' "$macros"
+        python3 "$GITHUB_ACTION_PATH/jni.py" "$RUNNER_TEMP/sdk"
+    - shell: bash
+      run: cp "$GITHUB_ACTION_PATH/package.py" "$GITHUB_ACTION_PATH/android.map" "$RUNNER_TEMP/sdk/"

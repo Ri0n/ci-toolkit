@@ -1,0 +1,75 @@
+name: Static Android Qt
+on:
+  pull_request:
+    paths:
+      - 'actions/setup-android-static/**'
+      - 'tests/android-static/**'
+      - '.github/workflows/android-static.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: I authorize redistribution of this tested SDK on GHCR
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  link:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./actions/setup-android-static
+        id: kit
+      - name: Link both Qt Quick styles separately
+        env:
+          ANDROID_NDK_ROOT: ${{ steps.kit.outputs.ndk }}
+          SDK: ${{ steps.kit.outputs.root }}
+        run: |
+          set -euo pipefail
+          for style in Basic Material; do
+            printf 'import QtQuick\nimport QtQuick.Controls.%s\nButton {}\n' "$style" > tests/android-static/Main.qml
+            "$SDK/bin/qt-cmake" -S tests/android-static -B "$style" -G Ninja \
+              -DQT_HOST_PATH="$QT_ROOT_DIR" -DANDROID_STL=c++_static -DANDROID_PLATFORM=android-28 \
+              -DOPENSSL_ROOT_DIR="$SDK" -DFFMPEG_DIR="$SDK" -DOPENSSL_USE_STATIC_LIBS=ON -DCMAKE_BUILD_TYPE=Release
+            cmake --build "$style" --target smoke --parallel 4
+            grep -Fq "qt_static_plugin_QtQuickControls2${style}StylePlugin()" "$style/app.map"
+            grep -Fq 'qt_static_plugin_QFFmpegMediaPlugin()' "$style/app.map"
+          done
+          ! grep -Fq 'libQt6QuickControls2Material' Basic/app.map || exit 1
+      - name: Stage tested kit
+        if: github.ref == 'refs/heads/main' && inputs.publish && github.actor == github.repository_owner
+        run: |
+          echo "${{ steps.kit.outputs.key }}" > recipe
+          tar -C "$RUNNER_TEMP" -cf sdk.tar sdk
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && inputs.publish && github.actor == github.repository_owner
+        with:
+          name: tested-kit
+          path: |
+            recipe
+            sdk.tar
+          retention-days: 1
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish && github.actor == github.repository_owner
+    needs: link
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-kit
+      - name: Publish SDK data layer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/ri0n/ci-toolkit-android-static:$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          printf 'FROM scratch\nADD sdk.tar /\n' | docker build -f - -t "$image" \
+            --label "sdk.recipe=$(cat recipe)" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"
+          docker inspect --format '{{index .RepoDigests 0}}' "$image" >> "$GITHUB_STEP_SUMMARY"
