@@ -1,0 +1,93 @@
+name: Android static dependencies
+on:
+  pull_request:
+    paths: ['android-deps/**', '.github/workflows/android-deps.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested derived SDK to GHCR
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: read
+env:
+  BASE: ghcr.io/ri0n/ci-toolkit-android-static@sha256:c0fa9f6dda5dfb9cd55b346dff6e1712d9d90df2f3996843fdcf1cbc16825fb2
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: ./actions/setup-android-static
+        id: kit
+        with:
+          image-ref: ${{ env.BASE }}
+      - name: Restore patched QtKeychain
+        uses: actions/cache@v4
+        id: keychain
+        with:
+          path: ${{ steps.kit.outputs.root }}/qtkeychain
+          key: keychain-${{ env.BASE }}-${{ hashFiles('android-deps/build.sh', 'android-deps/qtkeychain*') }}
+      - name: Restore Android QCA
+        uses: actions/cache@v4
+        id: qca
+        with:
+          path: ${{ steps.kit.outputs.root }}/qca
+          key: qca-${{ env.BASE }}-${{ hashFiles('android-deps/build.sh', 'android-deps/qca.lock') }}
+      - name: Build missing archives and link the consumer
+        env:
+          SDK: ${{ steps.kit.outputs.root }}
+          ANDROID_NDK_ROOT: ${{ steps.kit.outputs.ndk }}
+          HAVE_KEYCHAIN: ${{ steps.keychain.outputs.cache-hit }}
+          HAVE_QCA: ${{ steps.qca.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          if [[ $HAVE_KEYCHAIN != true ]]; then bash android-deps/build.sh qtkeychain; fi
+          if [[ $HAVE_QCA != true ]]; then bash android-deps/build.sh qca; fi
+          "$SDK/bin/qt-cmake" -S android-deps -B probe -G Ninja \
+            -DQT_HOST_PATH="$QT_ROOT_DIR" -DANDROID_STL=c++_static -DANDROID_PLATFORM=android-28 \
+            -DSDK="$SDK" -DCMAKE_BUILD_TYPE=Release
+          cmake --build probe
+          tar -C "$SDK" -cf deps.tar qtkeychain qca
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-deps
+          path: deps.tar
+          retention-days: 1
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-deps
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish layers on the original Qt SDK
+        run: |
+          set -euo pipefail
+          mkdir layers
+          tar -C layers -xf deps.tar
+          image="ghcr.io/ri0n/ci-toolkit-android-static:deps-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker build --build-arg BASE="$BASE" -f android-deps/Dockerfile -t "$image" layers
+          docker push "$image"
+          docker inspect --format '{{index .RepoDigests 0}}' "$image" >> "$GITHUB_STEP_SUMMARY"
